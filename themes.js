@@ -9,6 +9,7 @@
     { id: 'dj', name: 'DJ 打碟' },
     { id: 'tennis', name: '网球' },
     { id: 'rainbow', name: '彩虹' },
+    { id: 'heart', name: '心动充能' },
   ];
 
   // Crisp 20x20 pixel palette for Calico Cat
@@ -2122,4 +2123,343 @@
   }
 
   window.createRainbowRenderer = (canvas) => new RainbowRenderer(canvas);
+
+  // =========================================================================
+  // Theme: heart (Charging Heart: grows & darkens per click -> trembles -> bursts
+  // into many mini red hearts -> most fade -> one glides back to center as small light-red heart)
+  // Strictly non-interruptible while animating!
+  // =========================================================================
+
+  const HEART_LEVEL_KEY = 'jkcp_heart_charge_level';
+
+  // Charge levels 0..4 (level 5 triggers the full tremble -> burst -> return loop back to 0)
+  const HEART_STAGES = [
+    { size: 13.5, rgb: [247, 194, 199] }, // 0: small pale-blush light red
+    { size: 20.5, rgb: [244, 158, 167] }, // 1: growing soft rose
+    { size: 28.5, rgb: [239, 121, 134] }, // 2: warm coral-rose
+    { size: 37.5, rgb: [232, 84, 102] },  // 3: rich crimson-pink
+    { size: 46.5, rgb: [222, 52, 74] },   // 4: nearly fills the button, deep vivid red
+  ];
+  const HEART_OVERCHARGE_RGB = [212, 34, 58];
+
+  function lerpRgbArr(a, b, t) {
+    const k = clamp01(t);
+    const r = Math.round(a[0] + (b[0] - a[0]) * k);
+    const g = Math.round(a[1] + (b[1] - a[1]) * k);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * k);
+    return `rgb(${r}, ${g}, ${bl})`;
+  }
+
+  function drawHeartShape(ctx, cx, cy, size, color, alpha = 1, rot = 0, gloss = true) {
+    if (size <= 0.4 || alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+
+    // Classic plump balanced heart centered around (0, 0), total width ≈ size*2, height ≈ size*1.85
+    const s = size / 24;
+    ctx.beginPath();
+    ctx.moveTo(0, 18 * s);
+    ctx.bezierCurveTo(-26 * s, 2 * s, -28 * s, -22 * s, -12 * s, -22 * s);
+    ctx.bezierCurveTo(-3 * s, -22 * s, 0, -14 * s, 0, -10 * s);
+    ctx.bezierCurveTo(0, -14 * s, 3 * s, -22 * s, 12 * s, -22 * s);
+    ctx.bezierCurveTo(28 * s, -22 * s, 26 * s, 2 * s, 0, 18 * s);
+    ctx.closePath();
+
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    if (gloss && size >= 11) {
+      ctx.beginPath();
+      ctx.ellipse(-9 * s, -11 * s, 4.6 * s, 2.7 * s, -0.55, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  class HeartChargeRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      // 168x168 logical px rendered at 92x92 (browser) / 84x84 (native) so bursting hearts fly outside button rim
+      this.canvas.width = 168;
+      this.canvas.height = 168;
+
+      this.active = false;
+      this.level = this.loadLevel();
+      this.isAnimating = false;
+      this.rafId = null;
+
+      // Step grow animation state
+      this.stepAnim = null;
+      // Burst climax animation state
+      this.burstAnim = null;
+    }
+
+    loadLevel() {
+      try {
+        const n = Number(localStorage.getItem(HEART_LEVEL_KEY));
+        if (Number.isInteger(n) && n >= 0 && n < HEART_STAGES.length) return n;
+      } catch {
+        // ignore
+      }
+      return 0;
+    }
+
+    saveLevel() {
+      try {
+        localStorage.setItem(HEART_LEVEL_KEY, String(this.level));
+      } catch {
+        // ignore
+      }
+    }
+
+    setState({ active }) {
+      this.active = Boolean(active);
+      if (this.active) {
+        if (!this.isAnimating) {
+          this.drawResting();
+        }
+      } else {
+        this.stopLoop();
+      }
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      this.isAnimating = false;
+      this.stepAnim = null;
+      this.burstAnim = null;
+    }
+
+    // Strictly ignored if any animation (step grow or climax burst) is currently running
+    triggerCharge() {
+      if (!this.active || this.isAnimating) return;
+
+      if (this.level < HEART_STAGES.length - 1) {
+        const fromIdx = this.level;
+        const toIdx = this.level + 1;
+        this.level = toIdx;
+        this.saveLevel();
+        this.startStepAnimation(fromIdx, toIdx);
+      } else {
+        // Reached max charge -> shake, swell, burst into mini hearts, one glides back to level 0!
+        this.level = 0;
+        this.saveLevel();
+        this.startBurstAnimation();
+      }
+    }
+
+    startStepAnimation(fromIdx, toIdx) {
+      this.isAnimating = true;
+      this.stepAnim = {
+        start: performance.now(),
+        duration: 260,
+        from: HEART_STAGES[fromIdx],
+        to: HEART_STAGES[toIdx],
+      };
+
+      const tick = (now) => {
+        if (!this.active || !this.stepAnim) {
+          this.stopLoop();
+          return;
+        }
+        const t = (now - this.stepAnim.start) / this.stepAnim.duration;
+        if (t >= 1) {
+          this.isAnimating = false;
+          this.stepAnim = null;
+          this.rafId = null;
+          this.drawResting();
+          return;
+        }
+        const pop = easeOutBack(t);
+        const size = this.stepAnim.from.size + (this.stepAnim.to.size - this.stepAnim.from.size) * pop;
+        const color = lerpRgbArr(this.stepAnim.from.rgb, this.stepAnim.to.rgb, t);
+
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, 168, 168);
+        drawHeartShape(ctx, 84, 84, Math.max(4, size), color, 1, 0, true);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    startBurstAnimation() {
+      this.isAnimating = true;
+
+      // Pre-generate 20 mini hearts bursting radially + 1 chosen survivor heart that glides back to center!
+      const minis = [];
+      const count = 20;
+      const survivorIdx = 0;
+      const palette = [
+        [224, 52, 74],
+        [236, 86, 104],
+        [242, 118, 132],
+        [214, 38, 62],
+        [246, 150, 160],
+      ];
+
+      for (let i = 0; i < count; i++) {
+        const isSurvivor = i === survivorIdx;
+        const angle = isSurvivor
+          ? -Math.PI * 0.35 + (Math.random() - 0.5) * 0.4
+          : (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const dist = isSurvivor ? 38 : 34 + Math.random() * 40;
+        const size = isSurvivor ? 12.5 : 6.2 + Math.random() * 6.8;
+        const rgb = isSurvivor ? [226, 62, 82] : palette[i % palette.length];
+        minis.push({
+          isSurvivor,
+          angle,
+          dist,
+          size,
+          rgb,
+          spin: (Math.random() - 0.5) * 1.6,
+          fadeDelay: Math.random() * 0.14,
+        });
+      }
+
+      this.burstAnim = {
+        start: performance.now(),
+        duration: 1850,
+        minis,
+      };
+
+      const tick = (now) => {
+        if (!this.active || !this.burstAnim) {
+          this.stopLoop();
+          return;
+        }
+        const t = (now - this.burstAnim.start) / this.burstAnim.duration;
+        if (t >= 1) {
+          this.isAnimating = false;
+          this.burstAnim = null;
+          this.rafId = null;
+          this.drawResting();
+          return;
+        }
+        this.drawBurstFrame(t, this.burstAnim.minis);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    drawBurstFrame(t, minis) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 168, 168);
+
+      const cx = 84;
+      const cy = 84;
+      const maxStage = HEART_STAGES[HEART_STAGES.length - 1];
+      const baseStage = HEART_STAGES[0];
+
+      // Phase 1 (0.00 -> 0.30): Swell to full button limit & tremble vigorously
+      if (t < 0.30) {
+        const p = t / 0.30;
+        const size = maxStage.size + p * 7.5;
+        const shakeAmp = 2.0 + p * 3.8;
+        const sx = Math.sin(p * Math.PI * 13) * shakeAmp;
+        const sy = Math.cos(p * Math.PI * 10) * (shakeAmp * 0.65);
+        const rot = Math.sin(p * Math.PI * 11) * 0.08 * p;
+        const col = lerpRgbArr(maxStage.rgb, HEART_OVERCHARGE_RGB, p);
+
+        // Subtle pressure glow behind trembling heart
+        ctx.save();
+        const g = ctx.createRadialGradient(cx, cy, 18, cx, cy, 58);
+        g.addColorStop(0, `rgba(226, 52, 74, ${(0.18 + p * 0.16).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(226, 52, 74, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        drawHeartShape(ctx, cx + sx, cy + sy, size, col, 1, rot, true);
+        return;
+      }
+
+      // Phase 2 (0.30 -> 0.37): Final swell & pop flash
+      if (t < 0.37) {
+        const p = (t - 0.30) / 0.07;
+        const size = 54 + p * 10;
+        const alpha = 1 - p * 0.85;
+        const col = lerpRgbArr(HEART_OVERCHARGE_RGB, [255, 160, 170], p * 0.45);
+        drawHeartShape(ctx, cx, cy, size, col, alpha, 0, true);
+      }
+
+      // Shockwave ring right after pop (0.34 -> 0.56)
+      if (t >= 0.34 && t <= 0.56) {
+        const rp = (t - 0.34) / 0.22;
+        const r = 34 + easeOutCubic(rp) * 44;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(232, 84, 102, ${((1 - rp) * 0.42).toFixed(3)})`;
+        ctx.lineWidth = 2.6 * (1 - rp * 0.6);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Phase 3 & 4 (0.34 -> 1.00): 20 little hearts explode outward -> most fade -> 1 survivor returns to center!
+      const bp = clamp01((t - 0.34) / 0.66);
+      const burstOut = easeOutCubic(clamp01(bp / 0.44));
+
+      for (const h of minis) {
+        if (!h.isSurvivor) {
+          const outX = cx + Math.cos(h.angle) * h.dist * burstOut;
+          const outY = cy + Math.sin(h.angle) * h.dist * burstOut + bp * 6;
+          // Fade out smoothly between bp = 0.22..0.78
+          const fadeStart = 0.22 + h.fadeDelay;
+          const fadeT = clamp01((bp - fadeStart) / 0.48);
+          const alpha = bp < 0.08 ? bp / 0.08 : Math.pow(1 - fadeT, 1.5);
+          const size = h.size * (0.75 + burstOut * 0.35) * (1 - fadeT * 0.3);
+          const color = `rgb(${h.rgb[0]}, ${h.rgb[1]}, ${h.rgb[2]})`;
+          drawHeartShape(ctx, outX, outY, size, color, alpha, h.spin * burstOut, false);
+        }
+      }
+
+      // Draw the ONE returning survivor heart on top so it glides gracefully back to center & softens to pale pink!
+      const surv = minis[0];
+      const peakX = cx + Math.cos(surv.angle) * surv.dist;
+      const peakY = cy + Math.sin(surv.angle) * surv.dist;
+
+      if (bp < 0.46) {
+        // Flies out to its hover peak with the others
+        const p1 = easeOutCubic(bp / 0.46);
+        const sx = cx + (peakX - cx) * p1;
+        const sy = cy + (peakY - cy) * p1;
+        const sz = surv.size * (0.8 + p1 * 0.3);
+        const col = `rgb(${surv.rgb[0]}, ${surv.rgb[1]}, ${surv.rgb[2]})`;
+        drawHeartShape(ctx, sx, sy, sz, col, clamp01(bp / 0.08), surv.spin * 0.4 * p1, true);
+      } else {
+        // Gracefully glides back to (cx, cy), shifting color back to original pale light-red & level-0 size
+        const p2 = easeInOutQuad((bp - 0.46) / 0.54);
+        // Gentle curved arc on the way back
+        const ctrlX = (peakX + cx) / 2 - 10;
+        const ctrlY = (peakY + cy) / 2 - 10;
+        const inv = 1 - p2;
+        const sx = inv * inv * peakX + 2 * inv * p2 * ctrlX + p2 * p2 * cx;
+        const sy = inv * inv * peakY + 2 * inv * p2 * ctrlY + p2 * p2 * cy;
+        const sz = surv.size * 1.1 + (baseStage.size - surv.size * 1.1) * p2;
+        const col = lerpRgbArr(surv.rgb, baseStage.rgb, p2);
+        const rot = surv.spin * 0.4 * (1 - p2);
+        drawHeartShape(ctx, sx, sy, sz, col, 1, rot, true);
+      }
+    }
+
+    drawResting() {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 168, 168);
+      const st = HEART_STAGES[this.level] || HEART_STAGES[0];
+      drawHeartShape(ctx, 84, 84, st.size, `rgb(${st.rgb[0]}, ${st.rgb[1]}, ${st.rgb[2]})`, 1, 0, true);
+    }
+  }
+
+  window.createHeartChargeRenderer = (canvas) => new HeartChargeRenderer(canvas);
 })();

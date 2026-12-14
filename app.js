@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.7.1';
+  const APP_VERSION = '1.8.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -33,6 +33,7 @@
     djCanvas: document.getElementById('dj-canvas'),
     tennisCanvas: document.getElementById('tennis-canvas'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
+    heartCanvas: document.getElementById('heart-canvas'),
     btnLabel: document.getElementById('btn-label'),
     whisperText: document.getElementById('whisper-text'),
 
@@ -237,6 +238,11 @@
   const rainbowRenderer =
     els.rainbowCanvas && typeof window.createRainbowRenderer === 'function'
       ? window.createRainbowRenderer(els.rainbowCanvas)
+      : null;
+
+  const heartRenderer =
+    els.heartCanvas && typeof window.createHeartChargeRenderer === 'function'
+      ? window.createHeartChargeRenderer(els.heartCanvas)
       : null;
 
   const auraRenderer =
@@ -572,6 +578,12 @@
       });
     }
 
+    if (heartRenderer) {
+      heartRenderer.setState({
+        active: state.theme === 'heart',
+      });
+    }
+
     if (auraRenderer) {
       auraRenderer.setUnread(state.hasUnread);
     }
@@ -794,6 +806,9 @@
     }
     if (rainbowRenderer) {
       rainbowRenderer.triggerBloom();
+    }
+    if (heartRenderer) {
+      heartRenderer.triggerCharge();
     }
     if (auraRenderer && wasReplying) {
       auraRenderer.triggerBurst();

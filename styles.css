@@ -561,7 +561,8 @@ body.is-native-widget .lamp-widget[data-theme="dj"] .miss-btn.is-native-hover {
 
 .lamp-widget[data-theme="dj"] .btn-label,
 .lamp-widget[data-theme="tennis"] .btn-label,
-.lamp-widget[data-theme="rainbow"] .btn-label {
+.lamp-widget[data-theme="rainbow"] .btn-label,
+.lamp-widget[data-theme="heart"] .btn-label {
   padding: 3px 8px;
   border-radius: 999px;
   background: rgba(251, 250, 247, 0.94);
@@ -642,6 +643,42 @@ body:not(.is-native-widget) .lamp-widget[data-theme="rainbow"][data-unread="true
 body.is-native-widget .lamp-widget[data-theme="rainbow"][data-unread="true"] .miss-btn.is-native-hover .rainbow-canvas {
   opacity: 0.42;
   filter: blur(0.4px);
+}
+
+/* Heart Charge Theme Canvas (Classic White Round Button + Charging & Bursting Heart) */
+.heart-canvas {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+  z-index: 2;
+}
+
+.lamp-widget[data-theme="heart"] .heart-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="heart"] .miss-btn {
+  overflow: visible;
+}
+
+.lamp-widget[data-theme="heart"] .core-dot {
+  top: auto;
+  bottom: 4px;
+  width: 4.5px;
+  height: 4.5px;
+  box-shadow: none;
+  opacity: 0.78;
+  z-index: 3;
+}
+
+body:not(.is-native-widget) .lamp-widget[data-theme="heart"][data-unread="true"] .miss-btn:hover .heart-canvas,
+body:not(.is-native-widget) .lamp-widget[data-theme="heart"][data-unread="true"] .miss-btn:focus-visible .heart-canvas,
+body.is-native-widget .lamp-widget[data-theme="heart"][data-unread="true"] .miss-btn.is-native-hover .heart-canvas {
+  opacity: 0.16;
+  filter: blur(0.6px);
 }
 
 /* Label ONLY appears on hover when unread red dot is present */
@@ -965,7 +1002,8 @@ body.is-native-widget .rainbow-canvas {
 }
 
 body.is-native-widget .dj-canvas,
-body.is-native-widget .tennis-canvas {
+body.is-native-widget .tennis-canvas,
+body.is-native-widget .heart-canvas {
   width: 84px;
   height: 84px;
 }

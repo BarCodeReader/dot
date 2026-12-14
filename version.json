@@ -1,5 +1,5 @@
 {
-  "version": "1.7.1",
+  "version": "1.8.0",
   "files": [
     "index.html",
     "styles.css",
@@ -8,5 +8,5 @@
     "supabase-config.js",
     "supabase-sync.js"
   ],
-  "notes": "正式接入 Supabase 云端永久数据库，支持跨电脑/手机查看暖光想念日历与历史时间轴"
+  "notes": "新增「心动充能」主题：小爱心每次点击变大变深，充能满后震动爆开成满屏小红爱心，最后1颗回归初始形成循环，动画期间连点不打断"
 }
