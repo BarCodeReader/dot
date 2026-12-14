@@ -560,12 +560,46 @@ body.is-native-widget .lamp-widget[data-theme="dj"] .miss-btn.is-native-hover {
   overflow: visible;
 }
 
-.lamp-widget[data-theme="dj"] .btn-label {
+.lamp-widget[data-theme="dj"] .btn-label,
+.lamp-widget[data-theme="tennis"] .btn-label {
   padding: 3px 8px;
   border-radius: 999px;
   background: rgba(251, 250, 247, 0.94);
   box-shadow: 0 2px 10px rgba(32, 30, 26, 0.16);
   color: var(--ink);
+}
+
+/* Tennis Theme Canvas (Optic-Yellow Tennis Ball + Forehand Racket Swing Launch) */
+.tennis-canvas {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.lamp-widget[data-theme="tennis"] .tennis-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="tennis"] .miss-btn,
+.lamp-widget[data-theme="tennis"] .miss-btn:hover,
+.lamp-widget[data-theme="tennis"] .miss-btn:active,
+body.is-native-widget .lamp-widget[data-theme="tennis"] .miss-btn.is-native-hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.lamp-widget[data-theme="tennis"] .core-dot {
+  top: auto;
+  bottom: 4px;
+  width: 5px;
+  height: 5px;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+  z-index: 3;
 }
 
 /* Label ONLY appears on hover when unread red dot is present */
@@ -904,7 +938,8 @@ body.is-native-widget .luck-canvas {
   height: 44px;
 }
 
-body.is-native-widget .dj-canvas {
+body.is-native-widget .dj-canvas,
+body.is-native-widget .tennis-canvas {
   width: 84px;
   height: 84px;
 }

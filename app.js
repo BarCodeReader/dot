@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -30,6 +30,7 @@
     catCanvas: document.getElementById('cat-canvas'),
     luckCanvas: document.getElementById('luck-canvas'),
     djCanvas: document.getElementById('dj-canvas'),
+    tennisCanvas: document.getElementById('tennis-canvas'),
     btnLabel: document.getElementById('btn-label'),
     unreadDot: document.getElementById('unread-dot'),
     whisperText: document.getElementById('whisper-text'),
@@ -225,6 +226,11 @@
   const djRenderer =
     els.djCanvas && typeof window.createDJRenderer === 'function'
       ? window.createDJRenderer(els.djCanvas)
+      : null;
+
+  const tennisRenderer =
+    els.tennisCanvas && typeof window.createTennisRenderer === 'function'
+      ? window.createTennisRenderer(els.tennisCanvas)
       : null;
 
   function getAvailableThemes() {
@@ -534,6 +540,12 @@
       });
     }
 
+    if (tennisRenderer) {
+      tennisRenderer.setState({
+        active: state.theme === 'tennis',
+      });
+    }
+
     els.topStat.textContent = buildTopStats();
     els.whisperText.textContent = buildFooterStats();
     updateTabIndicator(state.hasUnread, state.connected && state.partnerOnline);
@@ -738,6 +750,9 @@
     }
     if (djRenderer) {
       djRenderer.triggerScratch();
+    }
+    if (tennisRenderer) {
+      tennisRenderer.triggerHit();
     }
 
     // Publish real-time event + retained state for offline resilience

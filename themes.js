@@ -7,6 +7,7 @@
     { id: 'calico', name: '像素三花猫' },
     { id: 'luck', name: 'luck' },
     { id: 'dj', name: 'DJ 打碟' },
+    { id: 'tennis', name: '网球' },
   ];
 
   // Crisp 20x20 pixel palette for Calico Cat
@@ -1316,4 +1317,392 @@
   }
 
   window.createDJRenderer = (canvas) => new DJRenderer(canvas);
+
+  // =========================================================================
+  // Theme: tennis (Tennis Ball -> Shrink -> Racket Swings & Smashes Ball Out)
+  // Static at rest, strictly non-interruptible while playing
+  // =========================================================================
+
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - clamp01(t), 3);
+  }
+
+  function easeInOutQuad(t) {
+    const x = clamp01(t);
+    return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+  }
+
+  function easeOutBack(t) {
+    const x = clamp01(t);
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+
+  function drawTennisBall(ctx, x, y, radius, rot = 0, scaleX = 1, scaleY = 1, alpha = 1) {
+    if (radius <= 0.5 || alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(scaleX, scaleY);
+
+    // Soft drop shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(42, 48, 22, 0.18)';
+    ctx.shadowBlur = Math.max(3, radius * 0.22);
+    ctx.shadowOffsetY = Math.max(1.5, radius * 0.07);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#d4e646';
+    ctx.fill();
+    ctx.restore();
+
+    // Clipped sphere interior with felt gradient & iconic curved white seams
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.clip();
+
+    const grad = ctx.createRadialGradient(
+      -radius * 0.32,
+      -radius * 0.34,
+      radius * 0.12,
+      0,
+      0,
+      radius * 1.1
+    );
+    grad.addColorStop(0, '#eaf770');
+    grad.addColorStop(0.58, '#d2e443');
+    grad.addColorStop(1, '#b5c82c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+
+    // Classic two opposing curved white seam arcs
+    const seamLineW = Math.max(1.8, radius * 0.088);
+    ctx.strokeStyle = 'rgba(255, 255, 252, 0.94)';
+    ctx.lineWidth = seamLineW;
+    ctx.lineCap = 'round';
+
+    ctx.beginPath();
+    ctx.arc(-radius * 0.96, 0, radius * 0.78, -Math.PI * 0.44, Math.PI * 0.44);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(radius * 0.96, 0, radius * 0.78, Math.PI * 0.56, Math.PI * 1.44);
+    ctx.stroke();
+
+    // Subtle matte highlight
+    ctx.beginPath();
+    ctx.ellipse(-radius * 0.3, -radius * 0.32, radius * 0.24, radius * 0.13, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.fill();
+
+    ctx.restore();
+
+    // Crisp rim
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(92, 108, 22, 0.22)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawTennisRacket(ctx, pivotX, pivotY, angleRad, alpha = 1) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(pivotX, pivotY);
+    ctx.rotate(angleRad);
+
+    // Racket extends UPWARD along negative Y from handle butt at (0, 0)
+    // Grip: y = 0 .. -24, Throat: y = -24 .. -38, Head center: (0, -64) rx=21 ry=27
+    const headY = -63;
+    const rx = 20;
+    const ry = 26;
+
+    // Soft shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(30, 28, 24, 0.16)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+
+    // Translucent string bed fill + crisp cross-hatched strings clipped inside head
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, headY, rx - 2, ry - 2, 0, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.fillStyle = 'rgba(255, 253, 248, 0.45)';
+    ctx.fillRect(-rx, headY - ry, rx * 2, ry * 2);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = 1.15;
+    for (let sx = -15; sx <= 15; sx += 5) {
+      ctx.beginPath();
+      ctx.moveTo(sx, headY - ry);
+      ctx.lineTo(sx, headY + ry);
+      ctx.stroke();
+    }
+    for (let sy = headY - 21; sy <= headY + 21; sy += 5.2) {
+      ctx.beginPath();
+      ctx.moveTo(-rx, sy);
+      ctx.lineTo(rx, sy);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Throat V-bridge
+    ctx.strokeStyle = '#2f6d4f';
+    ctx.lineWidth = 3.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-8.5, headY + ry - 3);
+    ctx.lineTo(-2.2, -23);
+    ctx.lineTo(2.2, -23);
+    ctx.lineTo(8.5, headY + ry - 3);
+    ctx.stroke();
+
+    // Outer oval frame (classic Wimbledon forest green + warm coral trim)
+    ctx.beginPath();
+    ctx.ellipse(0, headY, rx, ry, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = '#2f6d4f';
+    ctx.lineWidth = 4.4;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(0, headY, rx - 1.5, ry - 1.5, 0, -Math.PI * 0.85, -Math.PI * 0.15);
+    ctx.strokeStyle = '#e56f59';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    // Handle grip (warm leather tan)
+    roundedRectPath(ctx, -3.4, -24, 6.8, 25, 3);
+    ctx.fillStyle = '#c88a55';
+    ctx.fill();
+    ctx.strokeStyle = '#996439';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // Grip wrap lines
+    ctx.strokeStyle = 'rgba(255, 245, 232, 0.45)';
+    ctx.lineWidth = 1.1;
+    for (let gy = -20; gy <= -4; gy += 5) {
+      ctx.beginPath();
+      ctx.moveTo(-2.6, gy);
+      ctx.lineTo(2.6, gy + 2);
+      ctx.stroke();
+    }
+
+    // Butt cap
+    roundedRectPath(ctx, -4.2, -1, 8.4, 3.6, 1.5);
+    ctx.fillStyle = '#3c3936';
+    ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  class TennisRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      // 168x168 logical px rendered at 84x84 CSS px (2x Retina)
+      this.canvas.width = 168;
+      this.canvas.height = 168;
+
+      this.active = false;
+      this.isAnimating = false;
+      this.animStart = 0;
+      this.animDuration = 1260;
+      this.rafId = null;
+    }
+
+    setState({ active }) {
+      this.active = Boolean(active);
+      if (this.active) {
+        if (!this.isAnimating) {
+          this.drawIdle();
+        }
+      } else {
+        this.stopLoop();
+      }
+    }
+
+    // Strictly ignored if animation is already running
+    triggerHit() {
+      if (!this.active || this.isAnimating) return;
+      this.isAnimating = true;
+      this.animStart = performance.now();
+
+      const step = (now) => {
+        if (!this.active) {
+          this.isAnimating = false;
+          this.rafId = null;
+          return;
+        }
+        const t = (now - this.animStart) / this.animDuration;
+        if (t >= 1) {
+          this.isAnimating = false;
+          this.rafId = null;
+          this.drawIdle();
+          return;
+        }
+        this.drawFrame(t);
+        this.rafId = requestAnimationFrame(step);
+      };
+      this.rafId = requestAnimationFrame(step);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      this.isAnimating = false;
+    }
+
+    drawIdle() {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 168, 168);
+      drawTennisBall(ctx, 84, 84, 52, -0.22, 1, 1, 1);
+    }
+
+    drawFrame(t) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 168, 168);
+
+      const impactX = 72;
+      const impactY = 92;
+      const pivotX = 34;
+      const pivotY = 148;
+
+      // ---- 1. Racket Swing Motion (t: 0.08 -> 0.72) ----
+      let racketAlpha = 0;
+      let racketAngle = -0.35; // radians (0 = pointing straight up)
+      if (t >= 0.08 && t <= 0.72) {
+        if (t < 0.26) {
+          // Racket slides/cocks back cleanly
+          const p = easeOutCubic((t - 0.08) / 0.18);
+          racketAlpha = p;
+          racketAngle = -0.78 + p * 0.14; // cocked back left
+        } else if (t < 0.44) {
+          // Fast forehand whip through impact point (t ≈ 0.36)
+          const p = easeInOutQuad((t - 0.26) / 0.18);
+          racketAlpha = 1;
+          racketAngle = -0.64 + p * 1.95; // sweeps from -0.64 -> +1.31 rad (passes impact ~0.55 rad)
+        } else {
+          // Graceful follow-through & fade out
+          const p = easeOutCubic((t - 0.44) / 0.28);
+          racketAlpha = 1 - p;
+          racketAngle = 1.31 + p * 0.35;
+        }
+      }
+
+      // ---- 2. Swing Motion Trail Arc (t: 0.29 -> 0.46) ----
+      if (t >= 0.29 && t <= 0.46) {
+        const p = (t - 0.29) / 0.17;
+        const arcAlpha = Math.sin(p * Math.PI) * 0.36;
+        ctx.save();
+        ctx.strokeStyle = `rgba(214, 232, 79, ${arcAlpha})`;
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(pivotX, pivotY, 63, -Math.PI / 2 - 0.5, -Math.PI / 2 + 1.05 * p);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // ---- 3. Ball Motion Across 4 Phases ----
+      if (t < 0.36) {
+        // Phase 1: Full ball shrinks down into the strike zone (84,84) -> (72,92)
+        const p = easeInOutQuad(t / 0.30);
+        const bx = 84 + (impactX - 84) * p;
+        const by = 84 + (impactY - 84) * p;
+        const br = 52 + (20 - 52) * p;
+        const rot = -0.22 - p * 0.85;
+
+        // Slight impact anticipation squash right at t: 0.33..0.36
+        let sx = 1;
+        let sy = 1;
+        if (t > 0.33) {
+          const sp = (t - 0.33) / 0.03;
+          sx = 1 + sp * 0.16;
+          sy = 1 - sp * 0.14;
+        }
+        drawTennisBall(ctx, bx, by, br, rot, sx, sy, 1);
+        drawTennisRacket(ctx, pivotX, pivotY, racketAngle, racketAlpha);
+      } else if (t < 0.78) {
+        // Phase 2 & 3: Racket smashes ball! Ball rockets up-right out of the frame
+        const p = clamp01((t - 0.36) / 0.40);
+        const fly = easeOutCubic(p);
+
+        // Parabolic launch path from (72, 92) -> (158, 12)
+        const bx = impactX + 94 * fly;
+        const by = impactY - 82 * fly - Math.sin(fly * Math.PI) * 20;
+        const br = 20 * (1 - fly * 0.38);
+        const rot = -1.07 + fly * 9.5;
+        const ballAlpha = p < 0.72 ? 1 : 1 - (p - 0.72) / 0.28;
+
+        // Curved speed trail behind launched ball
+        if (p > 0.04 && p < 0.85) {
+          const trailAlpha = (1 - p) * 0.55;
+          ctx.save();
+          ctx.strokeStyle = `rgba(214, 232, 79, ${trailAlpha})`;
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.moveTo(impactX + 6, impactY - 4);
+          ctx.quadraticCurveTo(impactX + 42 * fly, impactY - 56 * fly, bx, by);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Draw racket behind launched ball
+        drawTennisRacket(ctx, pivotX, pivotY, racketAngle, racketAlpha);
+
+        // Crisp impact spark lines right after hit (t: 0.36 -> 0.48)
+        if (t < 0.48) {
+          const ip = (t - 0.36) / 0.12;
+          const sparkAlpha = 1 - ip;
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 255, 255, ${sparkAlpha * 0.95})`;
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = 'round';
+          const dirs = [-0.95, -0.45, 0.05, 0.55];
+          for (const d of dirs) {
+            const r1 = 10 + ip * 10;
+            const r2 = 17 + ip * 18;
+            ctx.beginPath();
+            ctx.moveTo(impactX + Math.cos(d) * r1, impactY + Math.sin(d) * r1);
+            ctx.lineTo(impactX + Math.cos(d) * r2, impactY + Math.sin(d) * r2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Stretch briefly right off the strings
+        const stretch = p < 0.14 ? 1 + (1 - p / 0.14) * 0.2 : 1;
+        drawTennisBall(ctx, bx, by, br, rot, stretch, 1 / Math.sqrt(stretch), ballAlpha);
+      } else {
+        // Phase 4: Fresh full-size tennis ball smoothly springs back to rest
+        const p = clamp01((t - 0.78) / 0.22);
+        const pop = easeOutBack(p);
+        const br = Math.max(1, 52 * pop);
+        drawTennisBall(ctx, 84, 84, br, -0.22 + (1 - p) * 0.4, 1, 1, clamp01(p * 2.2));
+      }
+    }
+  }
+
+  window.createTennisRenderer = (canvas) => new TennisRenderer(canvas);
 })();
