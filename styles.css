@@ -631,11 +631,9 @@ body.is-native-widget .lamp-widget[data-theme="rainbow"] .miss-btn.is-native-hov
 }
 
 .lamp-widget[data-theme="rainbow"] .core-dot {
-  top: auto;
-  bottom: 4px;
-  width: 5px;
-  height: 5px;
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 1.8px rgba(255, 255, 255, 0.92);
   z-index: 3;
 }
 
