@@ -1188,14 +1188,18 @@
 
       ctx.restore();
 
-      // 3. Center spindle (online sage-green / offline soft gray)
+      // 3. Classic brushed-metal center spindle (online status shown in menu bar only)
       ctx.beginPath();
-      ctx.arc(cx, cy, 4.6, 0, Math.PI * 2);
-      ctx.fillStyle = this.online ? '#56b874' : '#b7b3ab';
+      ctx.arc(cx, cy, 4.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#d4d0c8';
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#8b867e';
+      ctx.fill();
 
       // 4. Minimalist Tonearm + Pivot Base (with integrated Red Unread LED at pivot root!)
       const pivotX = 136;

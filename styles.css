@@ -421,37 +421,14 @@ body {
   box-shadow: var(--shadow-orb), 0 0 0 2.5px rgba(56, 55, 52, 0.12);
 }
 
-/* Center dot = Partner online/offline presence indicator (hidden on hover) */
+/* Subtle neutral center dot for minimal theme only (no green/yellow online status color on the button) */
 .core-dot {
   position: absolute;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--connecting);
-  transition: opacity 0.2s ease, transform 0.2s ease, background 0.35s ease, box-shadow 0.35s ease;
-  animation: connecting-pulse 1.8s ease-in-out infinite;
-}
-
-.lamp-widget[data-connected="true"][data-online="true"] .core-dot {
-  background: var(--online);
-  box-shadow: 0 0 0 3.5px rgba(76, 175, 106, 0.2);
-  animation: none;
-}
-
-.lamp-widget[data-connected="true"][data-online="false"] .core-dot {
-  background: var(--offline);
-  box-shadow: none;
-  animation: none;
-}
-
-@keyframes connecting-pulse {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 1;
-  }
+  background: #d2cfc7;
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 /* Reveal label & hide center dot ONLY when an unread red dot exists AND hovering */
@@ -510,12 +487,7 @@ body.is-native-widget .lamp-widget[data-theme="calico"][data-unread="true"] .mis
 }
 
 .lamp-widget[data-theme="luck"] .core-dot {
-  top: auto;
-  bottom: 4px;
-  width: 4.5px;
-  height: 4.5px;
-  box-shadow: none;
-  opacity: 0.78;
+  display: none;
 }
 
 .lamp-widget[data-theme="luck"] .miss-btn {
@@ -595,12 +567,7 @@ body.is-native-widget .lamp-widget[data-theme="tennis"] .miss-btn.is-native-hove
 }
 
 .lamp-widget[data-theme="tennis"] .core-dot {
-  top: auto;
-  bottom: 4px;
-  width: 5px;
-  height: 5px;
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
-  z-index: 3;
+  display: none;
 }
 
 /* Rainbow Theme Canvas (Full Circular Translucent Rainbow -> Vivid Solid Circular Rainbow) */
@@ -632,10 +599,7 @@ body.is-native-widget .lamp-widget[data-theme="rainbow"] .miss-btn.is-native-hov
 }
 
 .lamp-widget[data-theme="rainbow"] .core-dot {
-  width: 6px;
-  height: 6px;
-  box-shadow: 0 0 0 1.8px rgba(255, 255, 255, 0.92);
-  z-index: 3;
+  display: none;
 }
 
 body:not(.is-native-widget) .lamp-widget[data-theme="rainbow"][data-unread="true"] .miss-btn:hover .rainbow-canvas,
@@ -665,13 +629,7 @@ body.is-native-widget .lamp-widget[data-theme="rainbow"][data-unread="true"] .mi
 }
 
 .lamp-widget[data-theme="heart"] .core-dot {
-  top: auto;
-  bottom: 4px;
-  width: 4.5px;
-  height: 4.5px;
-  box-shadow: none;
-  opacity: 0.78;
-  z-index: 3;
+  display: none;
 }
 
 body:not(.is-native-widget) .lamp-widget[data-theme="heart"][data-unread="true"] .miss-btn:hover .heart-canvas,
