@@ -44,39 +44,98 @@ enum Prefs {
     }
 }
 
-// MARK: - Embedded Web Asset Scheme Handler (dot://local/...)
+// MARK: - Embedded Loopback HTTP Server (127.0.0.1 only, zero firewall prompt)
 
-final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
+final class EmbeddedHTTPServer {
     private let webRootURL: URL
+    private var listenFD: Int32 = -1
+    private(set) var port: UInt16 = 0
+    private let queue = DispatchQueue(label: "com.jkcp.dot.http", qos: .userInitiated)
 
     init(webRootURL: URL) {
         self.webRootURL = webRootURL
     }
 
-    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
-        guard let reqURL = urlSchemeTask.request.url else {
-            urlSchemeTask.didFailWithError(URLError(.badURL))
-            return
+    func start() -> Bool {
+        let candidatePorts: [UInt16] = [18910, 18911, 18912, 0]
+        for candidate in candidatePorts {
+            let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+            if fd < 0 { continue }
+
+            var reuse: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = candidate.bigEndian
+            addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+
+            let bindRes = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            if bindRes == 0 && Darwin.listen(fd, 16) == 0 {
+                var boundAddr = sockaddr_in()
+                var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+                withUnsafeMutablePointer(to: &boundAddr) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        _ = getsockname(fd, $0, &len)
+                    }
+                }
+                self.listenFD = fd
+                self.port = UInt16(bigEndian: boundAddr.sin_port)
+                acceptLoop()
+                return true
+            }
+            Darwin.close(fd)
+        }
+        return false
+    }
+
+    private func acceptLoop() {
+        queue.async { [weak self] in
+            guard let self else { return }
+            while self.listenFD >= 0 {
+                var clientAddr = sockaddr_in()
+                var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+                let clientFD = withUnsafeMutablePointer(to: &clientAddr) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        Darwin.accept(self.listenFD, $0, &len)
+                    }
+                }
+                if clientFD < 0 { continue }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    self.handleClient(clientFD)
+                }
+            }
+        }
+    }
+
+    private func handleClient(_ fd: Int32) {
+        defer { Darwin.close(fd) }
+        var buf = [UInt8](repeating: 0, count: 4096)
+        let n = Darwin.read(fd, &buf, buf.count)
+        guard n > 0, let reqStr = String(bytes: buf[0..<n], encoding: .utf8) else { return }
+
+        let firstLine = reqStr.split(separator: "\r\n", maxSplits: 1).first ?? ""
+        let parts = firstLine.split(separator: " ")
+        var rawPath = parts.count >= 2 ? String(parts[1]) : "/"
+        if let qIdx = rawPath.firstIndex(of: "?") {
+            rawPath = String(rawPath[..<qIdx])
+        }
+        if rawPath.isEmpty || rawPath == "/" {
+            rawPath = "/index.html"
         }
 
-        var path = reqURL.path
-        if path.isEmpty || path == "/" {
-            path = "/index.html"
-        }
-        let cleanName = (path as NSString).lastPathComponent
-        let fileURL = webRootURL.appendingPathComponent(cleanName)
+        let fileName = (rawPath as NSString).lastPathComponent
+        let fileURL = webRootURL.appendingPathComponent(fileName)
 
         guard FileManager.default.fileExists(atPath: fileURL.path),
               let data = try? Data(contentsOf: fileURL) else {
-            let notFound = HTTPURLResponse(
-                url: reqURL,
-                statusCode: 404,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "text/plain; charset=utf-8"]
-            )!
-            urlSchemeTask.didReceive(notFound)
-            urlSchemeTask.didReceive(Data("Not Found".utf8))
-            urlSchemeTask.didFinish()
+            let notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot Found"
+            _ = notFound.withCString { Darwin.write(fd, $0, strlen($0)) }
             return
         }
 
@@ -90,23 +149,25 @@ final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         default:     mimeType = "application/octet-stream"
         }
 
-        let response = HTTPURLResponse(
-            url: reqURL,
-            statusCode: 200,
-            httpVersion: "HTTP/1.1",
-            headerFields: [
-                "Content-Type": mimeType,
-                "Content-Length": "\(data.count)",
-                "Cache-Control": "no-cache",
-            ]
-        )!
-        urlSchemeTask.didReceive(response)
-        urlSchemeTask.didReceive(data)
-        urlSchemeTask.didFinish()
+        let header = "HTTP/1.1 200 OK\r\nContent-Type: \(mimeType)\r\nContent-Length: \(data.count)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+        var response = Data(header.utf8)
+        response.append(data)
+        response.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.baseAddress else { return }
+            var sent = 0
+            while sent < response.count {
+                let w = Darwin.write(fd, base.advanced(by: sent), response.count - sent)
+                if w <= 0 { break }
+                sent += w
+            }
+        }
     }
 
-    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
-        // Synchronous local file read; nothing to cancel
+    func stop() {
+        if listenFD >= 0 {
+            Darwin.close(listenFD)
+            listenFD = -1
+        }
     }
 }
 
@@ -293,6 +354,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private let widgetSize = NSSize(width: 96, height: 96)
     private let showNotificationName = Notification.Name("com.jkcp.dot.showWidget")
     private var hotKeyRef: EventHotKeyRef?
+    private var localServer: EmbeddedHTTPServer?
     private var panel: FloatingPanel!
     private var webView: DraggableWebView!
     private var statusItem: NSStatusItem!
@@ -301,10 +363,18 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var partnerOnline = false
     private var hasUnread = false
     private var isConnected = false
+    private var transportLabel = "连接中"
     private var footerStats = ""
     private var currentURLString = ""
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let webDir = Bundle.main.resourceURL?.appendingPathComponent("web"),
+           FileManager.default.fileExists(atPath: webDir.path) {
+            let server = EmbeddedHTTPServer(webRootURL: webDir)
+            if server.start() {
+                localServer = server
+            }
+        }
         setupEditMainMenu()
         setupStatusItem()
         setupFloatingPanel()
@@ -465,13 +535,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         // Live status summary header
         let statusTitle: String
         if !isConnected {
-            statusTitle = "状态：连接中…"
+            statusTitle = "状态：\(transportLabel)…"
         } else {
             let presence = partnerOnline ? "TA 在线" : "TA 离开中"
             if !footerStats.isEmpty {
                 statusTitle = "\(presence) · \(footerStats)"
             } else {
-                statusTitle = presence
+                statusTitle = "已连云端 · \(presence)"
             }
         }
         let statusHeader = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
@@ -542,10 +612,6 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         container.layer?.backgroundColor = NSColor.clear.cgColor
 
         let config = WKWebViewConfiguration()
-        if let webDir = Bundle.main.resourceURL?.appendingPathComponent("web"),
-           FileManager.default.fileExists(atPath: webDir.path) {
-            config.setURLSchemeHandler(LocalAssetSchemeHandler(webRootURL: webDir), forURLScheme: "dot")
-        }
         let userContent = WKUserContentController()
         let injectFlag = WKUserScript(
             source: "window.__DOT_NATIVE_WIDGET__ = true;",
@@ -574,9 +640,32 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         isWidgetVisible = true
     }
 
-    private func loadURL(_ rawString: String) {
+    private func resolveTargetURL(_ rawString: String) -> URL? {
         let trimmed = rawString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed) else { return }
+        guard !trimmed.isEmpty else { return nil }
+
+        // Translate standalone dot://local/... (or bare #room=...) to our embedded 127.0.0.1 HTTP server
+        if trimmed.hasPrefix("dot://") || trimmed.hasPrefix("#") || trimmed.hasPrefix("room=") {
+            guard let port = localServer?.port, port > 0 else { return nil }
+            let fragment: String
+            if let hashIdx = trimmed.firstIndex(of: "#") {
+                fragment = String(trimmed[trimmed.index(after: hashIdx)...])
+            } else if trimmed.hasPrefix("room=") {
+                fragment = trimmed
+            } else {
+                fragment = ""
+            }
+            let finalStr = fragment.isEmpty
+                ? "http://127.0.0.1:\(port)/index.html"
+                : "http://127.0.0.1:\(port)/index.html#\(fragment)"
+            return URL(string: finalStr)
+        }
+
+        return URL(string: trimmed)
+    }
+
+    private func loadURL(_ rawString: String) {
+        guard let url = resolveTargetURL(rawString) else { return }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         webView.load(req)
@@ -592,6 +681,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         hasUnread = (body["unread"] as? Bool) ?? false
         partnerOnline = (body["online"] as? Bool) ?? false
         isConnected = (body["connected"] as? Bool) ?? false
+        transportLabel = (body["transport"] as? String) ?? "连接中"
         footerStats = (body["stats"] as? String) ?? ""
         updateStatusBarIcon()
         webView.syncHoverWithLiveCursor()
@@ -676,13 +766,15 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     }
 
     @objc private func quitApp() {
-        webView.evaluateJavaScript("window.dotBeforeQuit?.();") { _, _ in
+        webView.evaluateJavaScript("window.dotBeforeQuit?.();") { [weak self] _, _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self?.localServer?.stop()
                 NSApp.terminate(nil)
             }
         }
         // Fallback guarantee so Quit always exits even if WebView is busy
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.localServer?.stop()
             NSApp.terminate(nil)
         }
     }

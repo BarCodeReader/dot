@@ -15,8 +15,8 @@ TMP_BUILD="${SCRIPT_DIR}/.build_tmp"
 rm -rf "${APP_BUNDLE}" "${TMP_BUILD}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}" "${WEB_DST_DIR}" "${TMP_BUILD}"
 
-# Embed static web assets so Dot.app works standalone without any external server
-cp "${WEB_SRC_DIR}/index.html" "${WEB_SRC_DIR}/styles.css" "${WEB_SRC_DIR}/app.js" "${WEB_DST_DIR}/"
+# Embed static web assets + mqtt.min.js so Dot.app works standalone with zero external CDN or server
+cp "${WEB_SRC_DIR}/index.html" "${WEB_SRC_DIR}/styles.css" "${WEB_SRC_DIR}/app.js" "${WEB_SRC_DIR}/mqtt.min.js" "${WEB_DST_DIR}/"
 
 echo "Compiling ${APP_NAME}..."
 BIN_ARM64="${TMP_BUILD}/${APP_NAME}_arm64"

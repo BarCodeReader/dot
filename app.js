@@ -1,11 +1,8 @@
 (() => {
   'use strict';
 
-  const BROKERS = [
-    'wss://broker.emqx.io:8084/mqtt',
-    'wss://broker.hivemq.com:8884/mqtt',
-  ];
-  const MQTT_BACKUP_CDN = 'https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js';
+  const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+  const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
 
   // ---------------- DOM References ----------------
@@ -236,6 +233,7 @@
         unread: state.hasUnread,
         online: state.connected && state.partnerOnline,
         connected: state.connected,
+        transport: state.transportLabel,
         stats: [buildTopStats(), buildFooterStats()].filter(Boolean).join(' · '),
       });
     } catch {
@@ -640,9 +638,8 @@
     bcChannel.postMessage({ type: 'presence', from: activeRoute.role, online: true });
   }
 
-  function connectMqtt(brokerIndex = 0) {
+  function connectMqtt() {
     if (!activeRoute) return;
-    const brokerUrl = BROKERS[brokerIndex];
     const topics = topicsFor(activeRoute.room);
 
     if (mqttClient) {
@@ -655,32 +652,19 @@
     }
 
     state.connected = false;
-    state.transportLabel = brokerIndex === 0 ? '连接中' : '切换线路中';
+    state.transportLabel = '连接中';
     renderWidget();
 
     const clientId = `jkcp_${activeRoute.role}_${generateMsgId()}`;
     mqttClientId = clientId;
-    let settled = false;
-
-    const fallbackTimer = setTimeout(() => {
-      if (!settled) {
-        if (brokerIndex + 1 < BROKERS.length) {
-          connectMqtt(brokerIndex + 1);
-        } else {
-          state.connected = true;
-          state.transportLabel = '本地同步';
-          renderWidget();
-        }
-      }
-    }, 6500);
 
     try {
-      mqttClient = window.mqtt.connect(brokerUrl, {
+      mqttClient = window.mqtt.connect(BROKER_URL, {
         clientId,
         clean: true,
         keepalive: 25,
-        reconnectPeriod: 4000,
-        connectTimeout: 6000,
+        reconnectPeriod: 3000,
+        connectTimeout: 10000,
         will: {
           topic: topics.myPresence,
           payload: JSON.stringify({ online: false, clientId, ts: Date.now() }),
@@ -689,28 +673,20 @@
         },
       });
     } catch {
-      clearTimeout(fallbackTimer);
-      if (brokerIndex + 1 < BROKERS.length) {
-        connectMqtt(brokerIndex + 1);
-      } else {
-        state.transportLabel = '仅本地同步';
-        renderWidget();
-      }
+      state.transportLabel = '连接异常';
+      renderWidget();
       return;
     }
 
     mqttClient.on('connect', () => {
-      settled = true;
-      clearTimeout(fallbackTimer);
       state.connected = true;
-      state.transportLabel = '已连接';
+      state.transportLabel = '已连云端';
       renderWidget();
 
       mqttClient.subscribe(topics.all, { qos: 1 }, () => {
         publishPresence(true);
         publishProbe();
         startHeartbeat();
-        // Push local state if we already have local records
         if (state.myState.lastPingTs > 0 || state.myState.lastSeenTs > 0) {
           publishMyState();
         }
@@ -761,9 +737,9 @@
     });
 
     mqttClient.on('error', () => {
-      if (!settled && brokerIndex + 1 < BROKERS.length) {
-        clearTimeout(fallbackTimer);
-        connectMqtt(brokerIndex + 1);
+      if (!state.connected) {
+        state.transportLabel = '重连中';
+        renderWidget();
       }
     });
   }
@@ -914,10 +890,10 @@
 
     const loaded = await ensureMqttLoaded();
     if (loaded) {
-      connectMqtt(0);
+      connectMqtt();
     } else {
-      state.connected = true;
-      state.transportLabel = '本地模式';
+      state.connected = false;
+      state.transportLabel = '缺少同步组件';
       renderWidget();
     }
   }
