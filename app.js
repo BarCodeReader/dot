@@ -1,12 +1,13 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.1.1';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
   const THEME_STORAGE_KEY = 'jkcp_theme';
-  const MAX_STORED_PINGS = 100;
+  const MAX_STORED_PINGS = 200;
+  const SESSION_GAP_MS = 5 * 60 * 1000; // 5 minutes separates click sessions
 
   // ---------------- DOM References ----------------
   const els = {
@@ -203,7 +204,7 @@
   let bcChannel = null;
   let pipWindow = null;
   let suppressClickUntil = 0;
-  let lastRenderedUnreadCount = 0;
+  let lastRenderedBadgeCount = 0;
   const seenMsgIds = new Set();
   const liveReceivedTs = new Set();
 
@@ -287,7 +288,7 @@
       if (!handler) return;
       handler.postMessage({
         unread: state.hasUnread,
-        unreadCount: state.unreadCount,
+        unreadSessions: state.unreadSessionCount,
         online: state.connected && state.partnerOnline,
         connected: state.connected,
         transport: state.transportLabel,
@@ -325,9 +326,10 @@
       pings: [],
     },
     hasUnread: false,
-    unreadCount: 0,
+    unreadSessionCount: 0,
     unreadLatestTs: 0,
     unreadFromOffline: false,
+    latestPartnerSession: null,
   };
 
   function storageKey(room, role) {
@@ -385,50 +387,56 @@
     };
   }
 
-  function totalTodayCount() {
-    const today = todayStr();
-    const mine = state.myState.day === today ? state.myState.sentToday : 0;
-    const theirs = state.partnerState.day === today ? state.partnerState.sentToday : 0;
-    return mine + theirs;
+  // Group sorted timestamps into sessions: a gap > 5 minutes starts a new session
+  function groupIntoSessions(timestamps) {
+    if (!Array.isArray(timestamps) || timestamps.length === 0) return [];
+    const sorted = [...timestamps].sort((a, b) => a - b);
+    const sessions = [];
+    let current = { startTs: sorted[0], lastTs: sorted[0], count: 1 };
+    for (let i = 1; i < sorted.length; i++) {
+      const ts = sorted[i];
+      if (ts - current.lastTs > SESSION_GAP_MS) {
+        sessions.push(current);
+        current = { startTs: ts, lastTs: ts, count: 1 };
+      } else {
+        current.lastTs = ts;
+        current.count += 1;
+      }
+    }
+    sessions.push(current);
+    return sessions;
   }
 
-  function totalAllTimeCount() {
-    return (state.myState.totalSent || 0) + (state.partnerState.totalSent || 0);
-  }
-
+  // Top label: partner's all-time total clicks
   function buildTopStats() {
-    const allTime = totalAllTimeCount();
-    return allTime > 0 ? `总 ${allTime}` : '';
+    const partnerTotal = state.partnerState.totalSent || 0;
+    return partnerTotal > 0 ? `总 ${partnerTotal}` : '';
   }
 
+  // Bottom label: latest partner click session's time & click count
   function buildFooterStats() {
-    if (state.hasUnread) {
-      const time = formatTime(state.unreadLatestTs);
-      const presses = Math.max(1, state.unreadCount);
-      return `${time} · ${presses}次`;
+    const sess = state.latestPartnerSession;
+    if (sess && sess.lastTs > 0) {
+      return `${formatTime(sess.lastTs)} · ${sess.count}次`;
     }
-
-    const today = totalTodayCount();
-    const latest = Math.max(
-      state.myState.lastPingTs || 0,
-      state.partnerState.lastPingTs || 0
-    );
-
-    if (latest > 0 && today > 0) {
-      return `${formatTime(latest)} · 今日${today}`;
-    }
-    if (latest > 0) {
-      return formatTime(latest);
+    if (state.partnerState.lastPingTs > 0) {
+      return `${formatTime(state.partnerState.lastPingTs)} · 1次`;
     }
     return '';
   }
 
   function recomputeUnread() {
     const lastSeen = state.myState.lastSeenTs || 0;
-    const unreadPings = state.partnerState.pings.filter((ts) => ts > lastSeen);
+    const allPartnerSessions = groupIntoSessions(state.partnerState.pings);
+    state.latestPartnerSession = allPartnerSessions.length
+      ? allPartnerSessions[allPartnerSessions.length - 1]
+      : null;
 
-    state.unreadCount = unreadPings.length;
-    state.hasUnread = unreadPings.length > 0;
+    const unreadPings = state.partnerState.pings.filter((ts) => ts > lastSeen);
+    const unreadSessions = groupIntoSessions(unreadPings);
+
+    state.unreadSessionCount = unreadSessions.length;
+    state.hasUnread = unreadSessions.length > 0;
     state.unreadLatestTs = unreadPings.length ? unreadPings[unreadPings.length - 1] : 0;
     state.unreadFromOffline = unreadPings.some((ts) => !liveReceivedTs.has(ts));
 
@@ -459,21 +467,22 @@
     els.lampWidget.dataset.connected = String(state.connected);
     els.lampWidget.dataset.online = String(state.partnerOnline);
 
-    // Update red dot vs count badge (unread=1 => pure dot, unread>=2 => 2, 3, ..., 99+)
+    // Red dot = unread click-session count (1 session => pure dot; >=2 sessions separated by >5min => 2, 3...)
     if (els.unreadDot) {
-      const showCount = state.hasUnread && state.unreadCount >= 2;
+      const sessions = state.unreadSessionCount;
+      const showCount = state.hasUnread && sessions >= 2;
       const badgeText = showCount
-        ? (state.unreadCount > 99 ? '99+' : String(state.unreadCount))
+        ? (sessions > 99 ? '99+' : String(sessions))
         : '';
       els.unreadDot.textContent = badgeText;
       els.unreadDot.classList.toggle('has-count', showCount);
 
-      if (state.unreadCount > lastRenderedUnreadCount && state.unreadCount >= 2) {
+      if (sessions > lastRenderedBadgeCount && sessions >= 2) {
         els.unreadDot.classList.remove('is-bumping');
         void els.unreadDot.offsetWidth;
         els.unreadDot.classList.add('is-bumping');
       }
-      lastRenderedUnreadCount = state.unreadCount;
+      lastRenderedBadgeCount = sessions;
     }
 
     if (calicoRenderer) {
@@ -981,9 +990,10 @@
     state.connected = false;
     state.partnerOnline = false;
     state.hasUnread = false;
-    state.unreadCount = 0;
+    state.unreadSessionCount = 0;
     state.unreadLatestTs = 0;
     state.unreadFromOffline = false;
+    state.latestPartnerSession = null;
     state.partnerState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
     state.myState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
 
