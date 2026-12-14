@@ -142,7 +142,7 @@ final class FloatingPanel: NSPanel {
 // MARK: - Draggable & Inactive-Hover-Aware WebView
 
 final class DraggableWebView: WKWebView {
-    var onContextMenuRequested: ((NSEvent) -> Void)?
+    var buildMenu: (() -> NSMenu)?
     var onWindowMoved: ((NSPoint) -> Void)?
 
     private var dragStartScreenPoint: NSPoint?
@@ -256,11 +256,18 @@ final class DraggableWebView: WKWebView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        onContextMenuRequested?(event)
+        if let menu = buildMenu?() {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        }
     }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         menu.removeAllItems()
+        guard let customMenu = buildMenu?() else { return }
+        for item in customMenu.items {
+            customMenu.removeItem(item)
+            menu.addItem(item)
+        }
     }
 }
 
@@ -492,10 +499,8 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         webView.onWindowMoved = { origin in
             Prefs.savedOrigin = origin
         }
-        webView.onContextMenuRequested = { [weak self] event in
-            guard let self else { return }
-            let menu = self.buildContextMenu()
-            NSMenu.popUpContextMenu(menu, with: event, for: self.webView)
+        webView.buildMenu = { [weak self] in
+            self?.buildContextMenu() ?? NSMenu()
         }
 
         container.addSubview(webView)
@@ -607,9 +612,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     @objc private func quitApp() {
         webView.evaluateJavaScript("window.dotBeforeQuit?.();") { _, _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 NSApp.terminate(nil)
             }
+        }
+        // Fallback guarantee so Quit always exits even if WebView is busy
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            NSApp.terminate(nil)
         }
     }
 }
