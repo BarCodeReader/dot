@@ -480,10 +480,10 @@ body.is-native-widget .lamp-widget[data-unread="true"] .miss-btn.is-native-hover
   }
 }
 
-/* Discreet bottom time & count: hidden at rest, revealed only on hover */
+/* Discreet top all-time total & bottom time/count: hidden at rest, revealed only on hover */
+.top-stat,
 .whisper-text {
   position: absolute;
-  bottom: 7px;
   left: 8px;
   right: 8px;
   text-align: center;
@@ -492,7 +492,6 @@ body.is-native-widget .lamp-widget[data-unread="true"] .miss-btn.is-native-hover
   letter-spacing: 0.03em;
   color: var(--ink-soft);
   opacity: 0;
-  transform: translateY(2px);
   transition: opacity 0.22s ease, transform 0.22s ease;
   white-space: nowrap;
   overflow: hidden;
@@ -501,7 +500,21 @@ body.is-native-widget .lamp-widget[data-unread="true"] .miss-btn.is-native-hover
   z-index: 3;
 }
 
+.top-stat {
+  top: 7px;
+  left: 24px;
+  right: 24px;
+  transform: translateY(-2px);
+}
+
+.whisper-text {
+  bottom: 7px;
+  transform: translateY(2px);
+}
+
+body:not(.is-native-widget) .lamp-widget:hover .top-stat:not(:empty),
 body:not(.is-native-widget) .lamp-widget:hover .whisper-text:not(:empty),
+body.is-native-widget .lamp-widget.is-widget-hover .top-stat:not(:empty),
 body.is-native-widget .lamp-widget.is-widget-hover .whisper-text:not(:empty) {
   opacity: 0.85;
   transform: translateY(0);
@@ -625,6 +638,13 @@ body.is-pip #pip-btn {
   display: none;
 }
 
+body.is-pip .top-stat {
+  top: 4px;
+  left: 8px;
+  right: 8px;
+  font-size: 9px;
+}
+
 body.is-pip .whisper-text {
   bottom: 4px;
   font-size: 9px;
@@ -663,7 +683,7 @@ body.is-native-widget #pip-placeholder {
 body.is-native-widget .lamp-widget {
   width: 100vw;
   height: 100vh;
-  padding: 0 0 8px 0;
+  padding: 0;
   border-radius: 22px;
   border: 1px solid rgba(34, 33, 30, 0.09);
   box-shadow: none;
@@ -675,13 +695,13 @@ body.is-native-widget .lamp-widget[data-unread="true"] {
 }
 
 body.is-native-widget .orb-stage {
-  width: 60px;
-  height: 60px;
+  width: 58px;
+  height: 58px;
 }
 
 body.is-native-widget .miss-btn {
-  width: 58px;
-  height: 58px;
+  width: 56px;
+  height: 56px;
 }
 
 body.is-native-widget .miss-btn:hover {
@@ -697,8 +717,8 @@ body.is-native-widget .miss-btn.is-native-hover {
 }
 
 body.is-native-widget .ripple {
-  width: 58px;
-  height: 58px;
+  width: 56px;
+  height: 56px;
 }
 
 body.is-native-widget .unread-dot {
@@ -712,7 +732,16 @@ body.is-native-widget .btn-label {
   font-size: 10.5px;
 }
 
+body.is-native-widget .top-stat {
+  top: 5px;
+  left: 6px;
+  right: 6px;
+  font-size: 9px;
+}
+
 body.is-native-widget .whisper-text {
   bottom: 5px;
+  left: 6px;
+  right: 6px;
   font-size: 9px;
 }

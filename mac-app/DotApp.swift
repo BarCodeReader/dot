@@ -184,9 +184,9 @@ final class DraggableWebView: WKWebView {
         let winPt = win.convertPoint(fromScreen: screenPt)
         let viewPt = convert(winPt, from: nil)
         let insideWidget = bounds.contains(viewPt)
-        let btnCenter = NSPoint(x: bounds.midX, y: bounds.midY + 4.0)
+        let btnCenter = NSPoint(x: bounds.midX, y: bounds.midY)
         let dist = hypot(viewPt.x - btnCenter.x, viewPt.y - btnCenter.y)
-        let insideButton = insideWidget && dist <= 29.5
+        let insideButton = insideWidget && dist <= 28.5
 
         if force || insideButton != lastInsideButton || insideWidget != lastInsideWidget {
             lastInsideButton = insideButton
@@ -267,7 +267,7 @@ final class DraggableWebView: WKWebView {
 // MARK: - App Delegate
 
 final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
-    private let widgetSize = NSSize(width: 92, height: 92)
+    private let widgetSize = NSSize(width: 96, height: 96)
     private var panel: FloatingPanel!
     private var webView: DraggableWebView!
     private var statusItem: NSStatusItem!

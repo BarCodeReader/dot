@@ -21,6 +21,7 @@
 
     widgetHost: document.getElementById('widget-host'),
     lampWidget: document.getElementById('lamp-widget'),
+    topStat: document.getElementById('top-stat'),
     pipBtn: document.getElementById('pip-btn'),
     rippleLayer: document.getElementById('ripple-layer'),
     missBtn: document.getElementById('miss-btn'),
@@ -235,7 +236,7 @@
         unread: state.hasUnread,
         online: state.connected && state.partnerOnline,
         connected: state.connected,
-        stats: buildFooterStats(),
+        stats: [buildTopStats(), buildFooterStats()].filter(Boolean).join(' · '),
       });
     } catch {
       // Running in regular browser
@@ -249,6 +250,7 @@
     myState: {
       day: todayStr(),
       sentToday: 0,
+      totalSent: 0,
       lastPingTs: 0,
       lastSeenTs: 0,
       pings: [],
@@ -256,6 +258,7 @@
     partnerState: {
       day: todayStr(),
       sentToday: 0,
+      totalSent: 0,
       lastPingTs: 0,
       lastSeenTs: 0,
       pings: [],
@@ -276,12 +279,15 @@
       if (!raw) return;
       const parsed = JSON.parse(raw);
       const today = todayStr();
+      const sentToday = parsed.day === today ? Number(parsed.sentToday || 0) : 0;
+      const pings = Array.isArray(parsed.pings) ? parsed.pings.slice(-30) : [];
       state.myState = {
         day: today,
-        sentToday: parsed.day === today ? Number(parsed.sentToday || 0) : 0,
+        sentToday,
+        totalSent: Math.max(Number(parsed.totalSent || 0), sentToday, pings.length),
         lastPingTs: Number(parsed.lastPingTs || 0),
         lastSeenTs: Number(parsed.lastSeenTs || 0),
-        pings: Array.isArray(parsed.pings) ? parsed.pings.slice(-30) : [],
+        pings,
       };
     } catch {
       // Ignore corrupted localStorage
@@ -307,9 +313,11 @@
       pings.push(lastPingTs);
     }
     pings.sort((a, b) => a - b);
+    const sentToday = raw?.day === today ? Number(raw?.sentToday || 0) : 0;
     return {
       day: raw?.day || today,
-      sentToday: raw?.day === today ? Number(raw?.sentToday || 0) : 0,
+      sentToday,
+      totalSent: Math.max(Number(raw?.totalSent || 0), sentToday, pings.length),
       lastPingTs,
       lastSeenTs: Number(raw?.lastSeenTs || 0),
       pings: pings.slice(-30),
@@ -323,16 +331,30 @@
     return mine + theirs;
   }
 
+  function totalAllTimeCount() {
+    return (state.myState.totalSent || 0) + (state.partnerState.totalSent || 0);
+  }
+
+  function buildTopStats() {
+    const allTime = totalAllTimeCount();
+    return allTime > 0 ? `总 ${allTime}` : '';
+  }
+
   function buildFooterStats() {
-    const total = totalTodayCount();
+    if (state.hasUnread) {
+      const time = formatTime(state.unreadLatestTs);
+      const presses = Math.max(1, state.unreadCount);
+      return `${time} · ${presses}次`;
+    }
+
+    const today = totalTodayCount();
     const latest = Math.max(
       state.myState.lastPingTs || 0,
-      state.partnerState.lastPingTs || 0,
-      state.unreadLatestTs || 0
+      state.partnerState.lastPingTs || 0
     );
 
-    if (latest > 0 && total > 0) {
-      return `${formatTime(latest)} · ${total}`;
+    if (latest > 0 && today > 0) {
+      return `${formatTime(latest)} · 今日${today}`;
     }
     if (latest > 0) {
       return formatTime(latest);
@@ -374,6 +396,7 @@
     els.lampWidget.dataset.connected = String(state.connected);
     els.lampWidget.dataset.online = String(state.partnerOnline);
 
+    els.topStat.textContent = buildTopStats();
     els.whisperText.textContent = buildFooterStats();
     updateTabIndicator(state.hasUnread, state.connected && state.partnerOnline);
     notifyNativeHost();
@@ -467,6 +490,11 @@
     } else {
       state.partnerState.sentToday += 1;
     }
+    if (typeof msg.totalSent === 'number') {
+      state.partnerState.totalSent = Math.max(state.partnerState.totalSent || 0, msg.totalSent);
+    } else {
+      state.partnerState.totalSent = (state.partnerState.totalSent || 0) + 1;
+    }
     state.partnerState.lastPingTs = Math.max(state.partnerState.lastPingTs, ts);
     if (!state.partnerState.pings.includes(ts)) {
       state.partnerState.pings.push(ts);
@@ -491,6 +519,7 @@
           state.partnerState.day === today ? state.partnerState.sentToday : 0,
           normalized.day === today ? normalized.sentToday : 0
         ),
+        totalSent: Math.max(state.partnerState.totalSent || 0, normalized.totalSent || 0),
         lastPingTs: Math.max(state.partnerState.lastPingTs, normalized.lastPingTs),
         lastSeenTs: Math.max(state.partnerState.lastSeenTs, normalized.lastSeenTs),
         pings: mergedPings,
@@ -508,6 +537,7 @@
           state.myState.day === today ? state.myState.sentToday : 0,
           normalized.day === today ? normalized.sentToday : 0
         ),
+        totalSent: Math.max(state.myState.totalSent || 0, normalized.totalSent || 0),
         lastPingTs: Math.max(state.myState.lastPingTs, normalized.lastPingTs),
         lastSeenTs: Math.max(state.myState.lastSeenTs, normalized.lastSeenTs),
         pings: mergedPings,
@@ -528,6 +558,7 @@
     }
 
     state.myState.sentToday += 1;
+    state.myState.totalSent = (state.myState.totalSent || 0) + 1;
     state.myState.lastPingTs = now;
     if (wasReplying) {
       state.myState.lastSeenTs = Math.max(
@@ -545,6 +576,7 @@
       ts: now,
       day: today,
       sentToday: state.myState.sentToday,
+      totalSent: state.myState.totalSent,
       isReply: wasReplying,
     };
     seenMsgIds.add(pingPayload.id);
@@ -873,8 +905,8 @@
     state.unreadCount = 0;
     state.unreadLatestTs = 0;
     state.unreadFromOffline = false;
-    state.partnerState = { day: todayStr(), sentToday: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
-    state.myState = { day: todayStr(), sentToday: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
+    state.partnerState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
+    state.myState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
 
     loadLocalState(route.room, route.role);
     setupBroadcastChannel(route.room);
