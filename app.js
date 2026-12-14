@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.5.1';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -33,7 +33,6 @@
     djCanvas: document.getElementById('dj-canvas'),
     tennisCanvas: document.getElementById('tennis-canvas'),
     btnLabel: document.getElementById('btn-label'),
-    unreadDot: document.getElementById('unread-dot'),
     whisperText: document.getElementById('whisper-text'),
 
     pipPlaceholder: document.getElementById('pip-placeholder'),
@@ -516,12 +515,6 @@
     els.lampWidget.dataset.update = String(state.updateAvailable);
     els.lampWidget.dataset.connected = String(state.connected);
     els.lampWidget.dataset.online = String(state.partnerOnline);
-
-    // Pure gentle red dot with zero numeric pressure
-    if (els.unreadDot) {
-      els.unreadDot.textContent = '';
-      els.unreadDot.classList.remove('has-count', 'is-bumping');
-    }
 
     if (calicoRenderer) {
       calicoRenderer.setState({

@@ -1243,7 +1243,7 @@
       ctx.restore();
       ctx.restore();
 
-      // Tonearm gimbal pivot base (at pivotX, pivotY) — hosts the integrated Red Unread LED!
+      // Tonearm gimbal pivot base (clean brushed-metal mount; unread glow handled purely by warm aura & particles)
       ctx.save();
       ctx.shadowColor = 'rgba(30, 28, 25, 0.15)';
       ctx.shadowBlur = 5;
@@ -1256,39 +1256,18 @@
 
       ctx.beginPath();
       ctx.arc(pivotX, pivotY, 12.5, 0, Math.PI * 2);
-      ctx.strokeStyle = this.unread ? 'rgba(242, 178, 102, 0.5)' : 'rgba(56, 53, 48, 0.16)';
+      ctx.strokeStyle = 'rgba(56, 53, 48, 0.16)';
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      if (this.unread) {
-        // Warm vintage-amp amber-peach ambient lamp right in the tonearm root (zero work-dot anxiety!)
-        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0034);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(pivotX, pivotY, 10 + pulse * 2.4, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(245, 186, 112, ${0.22 + pulse * 0.18})`;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(pivotX, pivotY, 7.0, 0, Math.PI * 2);
-        ctx.fillStyle = '#f2ae5c';
-        ctx.fill();
-        // Soft sunlit highlight
-        ctx.beginPath();
-        ctx.arc(pivotX - 2, pivotY - 2, 2.0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 252, 240, 0.8)';
-        ctx.fill();
-        ctx.restore();
-      } else {
-        // Quiet brushed-metal pivot cap when no unread message
-        ctx.beginPath();
-        ctx.arc(pivotX, pivotY, 6.2, 0, Math.PI * 2);
-        ctx.fillStyle = '#cbc6bd';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(pivotX, pivotY, 2.4, 0, Math.PI * 2);
-        ctx.fillStyle = '#8b867e';
-        ctx.fill();
-      }
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, 6.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#cbc6bd';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, 2.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#8b867e';
+      ctx.fill();
 
       // 5. Jumping Musical Notes!
       for (const n of this.notes) {

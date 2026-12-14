@@ -7,8 +7,6 @@
   --ink-faint: #b3b0a8;
   --border: rgba(34, 33, 30, 0.07);
   --border-strong: rgba(34, 33, 30, 0.12);
-  --red: #e55b5b;
-  --red-glow: rgba(229, 91, 91, 0.26);
   --warm-glow: rgba(244, 178, 108, 0.52);
   --warm-glow-soft: rgba(243, 158, 134, 0.28);
   --warm-border: rgba(238, 174, 106, 0.34);
@@ -85,21 +83,9 @@ body {
   margin: 0 auto 14px;
   border-radius: 50%;
   background: var(--orb-bg);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-orb);
+  border: 1px solid var(--warm-border);
+  box-shadow: var(--shadow-orb), 0 0 14px var(--warm-glow);
   position: relative;
-}
-
-.mini-orb::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--red);
-  box-shadow: 0 0 0 2px var(--orb-bg);
 }
 
 .setup-header h1 {
@@ -559,8 +545,7 @@ body.is-native-widget .lamp-widget[data-theme="luck"][data-unread="true"] .miss-
   display: block;
 }
 
-.lamp-widget[data-theme="dj"] .core-dot,
-.lamp-widget[data-theme="dj"] .unread-dot {
+.lamp-widget[data-theme="dj"] .core-dot {
   display: none;
 }
 
@@ -689,11 +674,6 @@ body.is-native-widget .lamp-widget[data-unread="true"] .miss-btn.is-native-hover
 .lamp-widget[data-theme="tennis"][data-unread="true"] .miss-btn {
   border-color: transparent;
   box-shadow: none;
-}
-
-/* Red dot retired — replaced by warm breathing halo & floating particles */
-.unread-dot {
-  display: none !important;
 }
 
 /* Discreet top all-time total & bottom time/count: hidden at rest, revealed only on hover */
@@ -837,13 +817,6 @@ body.is-pip .miss-btn {
 body.is-pip .ripple {
   width: 58px;
   height: 58px;
-}
-
-body.is-pip .unread-dot {
-  top: 2px;
-  right: 2px;
-  width: 8.5px;
-  height: 8.5px;
 }
 
 body.is-pip .btn-label {
