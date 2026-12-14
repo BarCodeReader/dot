@@ -23,7 +23,6 @@
     'Z': '#a39f97', // sleepy zZz pixel
   };
 
-  // Helper to convert 20 strings of length 20 into mutable 2D char grid
   function parseGrid(rows) {
     return rows.map((r) => r.padEnd(20, '.').slice(0, 20).split(''));
   }
@@ -34,7 +33,7 @@
     }
   }
 
-  // Base sitting Calico Cat (20x20) — white body, ginger left patch, charcoal right patch
+  // Base sitting Calico Cat (20x20)
   const BASE_AWAKE = [
     '....................',
     '....................',
@@ -46,7 +45,7 @@
     '..KOOOWWWWWWWWKKK...',
     '..KOWWWWWWWWWWWWK...',
     '..KWWWWWWWWWWWWWK...',
-    '..KWWPWWWWWMWPWWK...',
+    '..KWWWWWWPPWWWWWK...',
     '...KWWWWWWWWWWWK....',
     '....KKWWWWWWWKK.....',
     '...KWWOWWWWWWWWK....',
@@ -58,7 +57,7 @@
     '....................',
   ];
 
-  // Sleeping curled Calico Cat (20x20) — cozy loaf when partner is offline
+  // Sleeping curled Calico Cat (20x20) when partner is offline
   const BASE_SLEEP = [
     '....................',
     '....................',
@@ -72,7 +71,7 @@
     '..KOOOWWWWWWWWKDDK..',
     '..KOWWWWWWWWWWWKKK..',
     '..KWWKKWWWWWKKWWWK..',
-    '..KWWPWWWWWMWPWWWK..',
+    '..KWWPWWWPPWWPWWWK..',
     '..KWOOWWWWWWWWWKKK..',
     '..KWWOWWWWWWWWKWWK..',
     '..KSSWWWWWWWWWKWWK..',
@@ -82,11 +81,57 @@
     '....................',
   ];
 
+  function drawTailFrame(grid, phase) {
+    // Clear default tail zone (x=15..19, y=12..17)
+    for (let y = 12; y <= 17; y++) {
+      for (let x = 16; x <= 19; x++) {
+        setPx(grid, x, y, '.');
+      }
+    }
+    if (phase === 0) {
+      // Resting curled tail
+      setPx(grid, 16, 14, 'K');
+      setPx(grid, 17, 14, 'K');
+      setPx(grid, 16, 15, 'W');
+      setPx(grid, 17, 15, 'K');
+      setPx(grid, 18, 15, 'K');
+      setPx(grid, 16, 16, 'W');
+      setPx(grid, 17, 16, 'W');
+      setPx(grid, 18, 16, 'K');
+      setPx(grid, 16, 17, 'K');
+      setPx(grid, 17, 17, 'K');
+    } else if (phase === 1) {
+      // Tail swished up-right
+      setPx(grid, 16, 13, 'K');
+      setPx(grid, 17, 12, 'K');
+      setPx(grid, 18, 12, 'K');
+      setPx(grid, 17, 13, 'O');
+      setPx(grid, 18, 13, 'K');
+      setPx(grid, 16, 14, 'W');
+      setPx(grid, 17, 14, 'W');
+      setPx(grid, 18, 14, 'K');
+      setPx(grid, 16, 15, 'K');
+      setPx(grid, 17, 15, 'K');
+    } else {
+      // Tail extended high
+      setPx(grid, 16, 12, 'K');
+      setPx(grid, 17, 11, 'K');
+      setPx(grid, 18, 11, 'K');
+      setPx(grid, 16, 13, 'O');
+      setPx(grid, 17, 12, 'O');
+      setPx(grid, 18, 12, 'K');
+      setPx(grid, 16, 14, 'W');
+      setPx(grid, 17, 13, 'K');
+      setPx(grid, 16, 15, 'K');
+    }
+  }
+
   function buildCalicoFrame(opts) {
     const {
       online,
       unread,
       action,
+      actionStep,
       tick,
       happyTick,
       breathPhase,
@@ -95,142 +140,229 @@
     const isAwake = online || unread || happyTick > 0;
     const grid = parseGrid(isAwake ? BASE_AWAKE : BASE_SLEEP);
 
+    // ---------------- Sleeping / Offline State ----------------
     if (!isAwake) {
-      // Gentle sleeping breath: subtle 1px rise on back/ears
       if (breathPhase === 1) {
-        // Softly puff top outline by 1px on middle crown
         setPx(grid, 9, 7, 'K');
         setPx(grid, 10, 7, 'K');
         setPx(grid, 9, 8, 'W');
         setPx(grid, 10, 8, 'W');
       }
-      // Floating sleepy pixel 'z' drifting up on top-left
-      const zPhase = tick % 12;
-      if (zPhase >= 2 && zPhase <= 9) {
-        const zy = zPhase < 6 ? 3 : 2;
-        const zx = zPhase < 6 ? 14 : 15;
-        setPx(grid, zx, zy, 'Z');
-        setPx(grid, zx + 1, zy, 'Z');
-        setPx(grid, zx, zy + 1, 'Z');
-        setPx(grid, zx + 1, zy + 2, 'Z');
-        setPx(grid, zx, zy + 2, 'Z');
+      // Occasional dream ear twitch while sleeping
+      if (tick % 19 === 0 || tick % 19 === 1) {
+        setPx(grid, 4, 5, '.');
+        setPx(grid, 3, 5, 'K');
+        setPx(grid, 4, 6, 'O');
       }
-      // Tiny nose dot
-      setPx(grid, 9, 12, 'W');
-      setPx(grid, 10, 12, 'P');
-      setPx(grid, 11, 12, 'W');
+      // Smoothly drifting pixel z / Z cycle
+      const zPhase = tick % 10;
+      if (zPhase >= 1 && zPhase <= 4) {
+        // Small z lower
+        setPx(grid, 14, 3, 'Z');
+        setPx(grid, 15, 3, 'Z');
+        setPx(grid, 14, 4, 'Z');
+        setPx(grid, 14, 5, 'Z');
+        setPx(grid, 15, 5, 'Z');
+      } else if (zPhase >= 5 && zPhase <= 8) {
+        // Higher Z
+        setPx(grid, 15, 1, 'Z');
+        setPx(grid, 16, 1, 'Z');
+        setPx(grid, 17, 1, 'Z');
+        setPx(grid, 16, 2, 'Z');
+        setPx(grid, 15, 3, 'Z');
+        setPx(grid, 16, 3, 'Z');
+        setPx(grid, 17, 3, 'Z');
+      }
       return grid;
     }
 
-    // --- Awake / Active Calico Cat ---
-    // Clean nose center (x=9..10, y=10)
-    setPx(grid, 9, 10, 'W');
-    setPx(grid, 10, 10, 'W');
-    setPx(grid, 11, 10, 'W');
-    setPx(grid, 9, 10, 'P');
-    setPx(grid, 10, 10, 'P');
-
-    // Eyes default (x=6..7 and x=12..13, y=8..9)
-    const drawNormalEyes = (dx = 0) => {
-      setPx(grid, 6 + dx, 8, 'E');
-      setPx(grid, 7 + dx, 8, 'H');
-      setPx(grid, 6 + dx, 9, 'E');
-      setPx(grid, 7 + dx, 9, 'E');
-
-      setPx(grid, 12 + dx, 8, 'E');
-      setPx(grid, 13 + dx, 8, 'H');
-      setPx(grid, 12 + dx, 9, 'E');
-      setPx(grid, 13 + dx, 9, 'E');
+    // ---------------- Awake / Active State ----------------
+    const drawEye = (x, y, mode) => {
+      if (mode === 'open') {
+        setPx(grid, x, y, 'E');
+        setPx(grid, x + 1, y, 'H');
+        setPx(grid, x, y + 1, 'E');
+        setPx(grid, x + 1, y + 1, 'E');
+      } else if (mode === 'up') {
+        setPx(grid, x, y, 'H');
+        setPx(grid, x + 1, y, 'E');
+        setPx(grid, x, y + 1, 'E');
+        setPx(grid, x + 1, y + 1, 'E');
+      } else if (mode === 'closed') {
+        setPx(grid, x, y + 1, 'E');
+        setPx(grid, x + 1, y + 1, 'E');
+      } else if (mode === 'happy') {
+        setPx(grid, x, y + 1, 'E');
+        setPx(grid, x + 1, y, 'E');
+        setPx(grid, x + 2, y + 1, 'E');
+      }
     };
 
-    const drawClosedEyes = () => {
-      setPx(grid, 6, 9, 'E');
-      setPx(grid, 7, 9, 'E');
-      setPx(grid, 12, 9, 'E');
-      setPx(grid, 13, 9, 'E');
-    };
-
-    const drawHappyEyes = () => {
-      // Cute ^ ^ arcs
-      setPx(grid, 6, 9, 'E');
-      setPx(grid, 7, 8, 'E');
-      setPx(grid, 8, 9, 'E');
-      setPx(grid, 11, 9, 'E');
-      setPx(grid, 12, 8, 'E');
-      setPx(grid, 13, 9, 'E');
+    const drawBothEyes = (dx = 0, dy = 0, mode = 'open') => {
+      drawEye(6 + dx, 8 + dy, mode);
+      drawEye(12 + dx, 8 + dy, mode);
     };
 
     if (happyTick > 0) {
-      drawHappyEyes();
-      // Cute blush cheeks + happy smile
+      // Super happy ^ ^ eyes + rosy cheeks + floating double pixel hearts
+      drawEye(6, 8, 'happy');
+      drawEye(11, 8, 'happy');
       setPx(grid, 5, 10, 'P');
       setPx(grid, 14, 10, 'P');
       setPx(grid, 9, 11, 'M');
       setPx(grid, 10, 11, 'M');
-      // Floating tiny pixel heart at top-center
-      const hy = happyTick > 3 ? 1 : 0;
+
+      const hy = happyTick > 4 ? 1 : 0;
       setPx(grid, 8, hy, 'M');
       setPx(grid, 10, hy, 'M');
       setPx(grid, 8, hy + 1, 'M');
       setPx(grid, 9, hy + 1, 'M');
       setPx(grid, 10, hy + 1, 'M');
       setPx(grid, 9, hy + 2, 'M');
-    } else if (action === 'blink') {
-      drawClosedEyes();
-    } else if (action === 'lookLeft') {
-      drawNormalEyes(-1);
-    } else if (action === 'lookRight') {
-      drawNormalEyes(1);
-    } else if (action === 'yawn') {
-      drawClosedEyes();
-      // Little pink yawn mouth
-      setPx(grid, 9, 10, 'M');
-      setPx(grid, 10, 10, 'M');
-      setPx(grid, 9, 11, 'P');
-      setPx(grid, 10, 11, 'P');
+      if (happyTick <= 5) {
+        setPx(grid, 14, 1, 'P');
+        setPx(grid, 15, 0, 'P');
+        setPx(grid, 16, 1, 'P');
+        setPx(grid, 15, 2, 'P');
+      }
+      drawTailFrame(grid, tick % 2 === 0 ? 1 : 2);
     } else if (unread) {
-      // Perked & eager eyes when new message arrives
-      drawNormalEyes(0);
+      // Eager / perked unread animation: lively tail + occasional sparkle blink & hop
+      if (tick % 9 === 0) {
+        drawBothEyes(0, 0, 'closed');
+      } else {
+        drawBothEyes(0, 0, 'open');
+      }
       setPx(grid, 5, 10, 'P');
       setPx(grid, 14, 10, 'P');
+      drawTailFrame(grid, tick % 3 === 0 ? 2 : 1);
     } else {
-      drawNormalEyes(0);
+      // Rich variety of 11 distinct idle behaviors
+      switch (action) {
+        case 'blink':
+          drawBothEyes(0, 0, actionStep % 2 === 0 ? 'closed' : 'open');
+          break;
+        case 'winkLeft':
+          drawEye(6, 8, 'closed');
+          drawEye(12, 8, 'open');
+          setPx(grid, 5, 10, 'P');
+          break;
+        case 'winkRight':
+          drawEye(6, 8, 'open');
+          drawEye(12, 8, 'closed');
+          setPx(grid, 14, 10, 'P');
+          break;
+        case 'lookLeft':
+          drawBothEyes(-1, 0, 'open');
+          drawTailFrame(grid, actionStep % 2 === 0 ? 0 : 1);
+          break;
+        case 'lookRight':
+          drawBothEyes(1, 0, 'open');
+          drawTailFrame(grid, actionStep % 2 === 0 ? 1 : 0);
+          break;
+        case 'lookUp':
+          drawBothEyes(0, -1, 'up');
+          break;
+        case 'yawn':
+          drawBothEyes(0, 0, 'closed');
+          setPx(grid, 9, 10, 'M');
+          setPx(grid, 10, 10, 'M');
+          setPx(grid, 9, 11, 'M');
+          setPx(grid, 10, 11, 'M');
+          setPx(grid, 9, 12, 'P');
+          setPx(grid, 10, 12, 'P');
+          break;
+        case 'purrHappy':
+          drawEye(6, 8, 'happy');
+          drawEye(11, 8, 'happy');
+          setPx(grid, 5, 10, 'P');
+          setPx(grid, 14, 10, 'P');
+          drawTailFrame(grid, actionStep % 2 === 0 ? 1 : 0);
+          break;
+        case 'lickPaw':
+          drawBothEyes(0, 0, actionStep % 2 === 0 ? 'closed' : 'open');
+          // Raise right little white paw to cheek/mouth
+          const pawLift = actionStep % 2 === 0 ? 0 : -1;
+          setPx(grid, 11, 11 + pawLift, 'K');
+          setPx(grid, 12, 11 + pawLift, 'K');
+          setPx(grid, 11, 12 + pawLift, 'W');
+          setPx(grid, 12, 12 + pawLift, 'W');
+          setPx(grid, 13, 12 + pawLift, 'K');
+          setPx(grid, 11, 13 + pawLift, 'P');
+          setPx(grid, 12, 13 + pawLift, 'W');
+          setPx(grid, 13, 13 + pawLift, 'K');
+          setPx(grid, 9, 11, 'M');
+          break;
+        case 'stretch':
+          drawBothEyes(0, 0, 'closed');
+          // Elongate body slightly by raising shoulders/ears and stretching tail high
+          drawTailFrame(grid, 2);
+          setPx(grid, 5, 10, 'P');
+          setPx(grid, 14, 10, 'P');
+          break;
+        case 'tailSwish':
+          drawBothEyes(0, 0, 'open');
+          drawTailFrame(grid, actionStep % 3);
+          break;
+        case 'earTwitch':
+          drawBothEyes(0, 0, 'open');
+          if (actionStep % 2 === 0) {
+            setPx(grid, 4, 2, '.');
+            setPx(grid, 5, 2, '.');
+            setPx(grid, 3, 2, 'K');
+            setPx(grid, 4, 3, 'O');
+          } else {
+            setPx(grid, 14, 2, '.');
+            setPx(grid, 15, 2, '.');
+            setPx(grid, 16, 2, 'K');
+            setPx(grid, 15, 3, 'D');
+          }
+          break;
+        case 'hopPlay':
+          drawBothEyes(0, 0, 'open');
+          setPx(grid, 5, 10, 'P');
+          setPx(grid, 14, 10, 'P');
+          drawTailFrame(grid, actionStep % 2 === 0 ? 2 : 1);
+          break;
+        default:
+          drawBothEyes(0, 0, 'open');
+          if (breathPhase === 1) {
+            drawTailFrame(grid, 1);
+          }
+          break;
+      }
     }
 
-    // Ear twitch micro-animation
-    if (action === 'earLeft') {
-      setPx(grid, 4, 2, '.');
-      setPx(grid, 5, 2, '.');
-      setPx(grid, 3, 2, 'K');
-      setPx(grid, 4, 3, 'O');
-    } else if (action === 'earRight') {
-      setPx(grid, 14, 2, '.');
-      setPx(grid, 15, 2, '.');
-      setPx(grid, 16, 2, 'K');
-      setPx(grid, 15, 3, 'D');
-    }
+    // Subtle 1px bounce for lively moments
+    const shouldBounce =
+      (happyTick > 0 && happyTick % 2 === 1) ||
+      (unread && tick % 4 === 0) ||
+      (action === 'hopPlay' && actionStep % 2 === 1) ||
+      (action === 'stretch' && actionStep >= 1 && actionStep <= 3);
 
-    // Tail wag micro-animation (right side x=16..18, y=13..16)
-    const wagNow = action === 'tailWag' || unread || happyTick > 0;
-    if (wagNow && tick % 2 === 0) {
-      setPx(grid, 17, 14, '.');
-      setPx(grid, 18, 15, '.');
-      setPx(grid, 18, 16, '.');
-      setPx(grid, 17, 13, 'K');
-      setPx(grid, 18, 13, 'K');
-      setPx(grid, 18, 14, 'W');
-      setPx(grid, 17, 14, 'O');
-    }
-
-    // Subtle vertical bounce when happy or eager unread
-    const shiftUp = (happyTick > 0 && happyTick % 2 === 1) || (unread && tick % 6 === 0);
-    if (shiftUp) {
+    if (shouldBounce) {
       grid.shift();
       grid.push(new Array(20).fill('.'));
     }
 
     return grid;
   }
+
+  const IDLE_ACTIONS = [
+    { name: 'blink', duration: 3 },
+    { name: 'winkLeft', duration: 4 },
+    { name: 'winkRight', duration: 4 },
+    { name: 'lookLeft', duration: 6 },
+    { name: 'lookRight', duration: 6 },
+    { name: 'lookUp', duration: 5 },
+    { name: 'earTwitch', duration: 4 },
+    { name: 'tailSwish', duration: 7 },
+    { name: 'lickPaw', duration: 7 },
+    { name: 'purrHappy', duration: 6 },
+    { name: 'yawn', duration: 5 },
+    { name: 'stretch', duration: 5 },
+    { name: 'hopPlay', duration: 4 },
+  ];
 
   class CalicoRenderer {
     constructor(canvas) {
@@ -242,8 +374,10 @@
       this.tick = 0;
       this.happyTick = 0;
       this.action = 'idle';
+      this.lastAction = '';
+      this.actionStep = 0;
       this.actionTTL = 0;
-      this.nextActionTick = 12;
+      this.nextActionTick = 4;
       this.timer = null;
 
       // Logical 20x20 scaled cleanly by integer factor 3 => 60x60 crisp pixels
@@ -268,14 +402,15 @@
 
     triggerHappy() {
       if (!this.active) return;
-      this.happyTick = 6;
+      this.happyTick = 8;
       this.draw();
     }
 
     start() {
       if (this.timer) return;
       this.draw();
-      this.timer = setInterval(() => this.step(), 320);
+      // Lively 220ms cadence so movements feel crisp and responsive
+      this.timer = setInterval(() => this.step(), 220);
     }
 
     stop() {
@@ -293,30 +428,22 @@
       }
 
       if (this.actionTTL > 0) {
+        this.actionStep += 1;
         this.actionTTL -= 1;
         if (this.actionTTL === 0) {
           this.action = 'idle';
+          this.actionStep = 0;
         }
       } else if (this.online && !this.unread && this.tick >= this.nextActionTick) {
-        const roll = Math.random();
-        if (roll < 0.36) {
-          this.action = 'blink';
-          this.actionTTL = 1;
-        } else if (roll < 0.56) {
-          this.action = 'tailWag';
-          this.actionTTL = 5;
-        } else if (roll < 0.72) {
-          this.action = Math.random() < 0.5 ? 'earLeft' : 'earRight';
-          this.actionTTL = 2;
-        } else if (roll < 0.88) {
-          this.action = Math.random() < 0.5 ? 'lookLeft' : 'lookRight';
-          this.actionTTL = 4;
-        } else {
-          this.action = 'yawn';
-          this.actionTTL = 3;
-        }
-        // Random calm interval (~3.5s to 7.5s)
-        this.nextActionTick = this.tick + 11 + Math.floor(Math.random() * 13);
+        // Pick a fresh action different from the previous one
+        const pool = IDLE_ACTIONS.filter((a) => a.name !== this.lastAction);
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        this.action = chosen.name;
+        this.lastAction = chosen.name;
+        this.actionStep = 0;
+        this.actionTTL = chosen.duration;
+        // Short breather (~0.9s to 1.8s) before the next playful move
+        this.nextActionTick = this.tick + chosen.duration + 4 + Math.floor(Math.random() * 5);
       }
 
       this.draw();
@@ -328,9 +455,10 @@
         online: this.online,
         unread: this.unread,
         action: this.action,
+        actionStep: this.actionStep,
         tick: this.tick,
         happyTick: this.happyTick,
-        breathPhase: Math.floor(this.tick / 5) % 2,
+        breathPhase: Math.floor(this.tick / 4) % 2,
       });
 
       const ctx = this.ctx;

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.1.1';
+  const APP_VERSION = '1.1.2';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -87,8 +87,10 @@
     const params = new URLSearchParams(rawHash || rawSearch);
     const room = (params.get('room') || '').trim();
     const role = (params.get('role') || '').trim().toLowerCase();
+    const demoUpdate = params.get('demo_update') === '1';
+    const demoTheme = (params.get('theme') || '').trim();
     if (room && (role === 'a' || role === 'b')) {
-      return { room, role, partner: role === 'a' ? 'b' : 'a' };
+      return { room, role, partner: role === 'a' ? 'b' : 'a', demoUpdate, demoTheme };
     }
     return null;
   }
@@ -467,22 +469,10 @@
     els.lampWidget.dataset.connected = String(state.connected);
     els.lampWidget.dataset.online = String(state.partnerOnline);
 
-    // Red dot = unread click-session count (1 session => pure dot; >=2 sessions separated by >5min => 2, 3...)
+    // Pure gentle red dot with zero numeric pressure
     if (els.unreadDot) {
-      const sessions = state.unreadSessionCount;
-      const showCount = state.hasUnread && sessions >= 2;
-      const badgeText = showCount
-        ? (sessions > 99 ? '99+' : String(sessions))
-        : '';
-      els.unreadDot.textContent = badgeText;
-      els.unreadDot.classList.toggle('has-count', showCount);
-
-      if (sessions > lastRenderedBadgeCount && sessions >= 2) {
-        els.unreadDot.classList.remove('is-bumping');
-        void els.unreadDot.offsetWidth;
-        els.unreadDot.classList.add('is-bumping');
-      }
-      lastRenderedBadgeCount = sessions;
+      els.unreadDot.textContent = '';
+      els.unreadDot.classList.remove('has-count', 'is-bumping');
     }
 
     if (calicoRenderer) {
@@ -998,6 +988,12 @@
     state.myState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
 
     loadLocalState(route.room, route.role);
+    if (route.demoTheme) {
+      window.dotSetTheme(route.demoTheme);
+    }
+    if (route.demoUpdate) {
+      window.dotSetUpdateAvailable(true, '1.2.0');
+    }
     setupBroadcastChannel(route.room);
     renderWidget();
 

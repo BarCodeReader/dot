@@ -1,10 +1,10 @@
 {
-  "version": "1.1.1",
+  "version": "1.1.2",
   "files": [
     "index.html",
     "styles.css",
     "app.js",
     "themes.js"
   ],
-  "notes": "红点改为5分钟间隔的未读Session计数；上方显示对方总点击次数；下方显示最近一次Session的时间与点击次数"
+  "notes": "红点回归无压力纯红点；像素三花猫新增11种可爱动作（举爪洗脸、单眼Wink、伸懒腰、抬头发呆、眯眼打呼噜等）并加快切换节奏"
 }
