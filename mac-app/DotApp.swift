@@ -434,6 +434,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("minimal", "极简小点"),
         ("calico", "像素三花猫"),
         ("luck", "luck"),
+        ("dj", "DJ 打碟"),
     ]
     private var pendingUpdate: UpdateManifest?
     private var isUpdating = false

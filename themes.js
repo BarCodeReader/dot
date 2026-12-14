@@ -6,6 +6,7 @@
     { id: 'minimal', name: '极简小点' },
     { id: 'calico', name: '像素三花猫' },
     { id: 'luck', name: 'luck' },
+    { id: 'dj', name: 'DJ 打碟' },
   ];
 
   // Crisp 20x20 pixel palette for Calico Cat
@@ -940,4 +941,379 @@
   }
 
   window.createLuckRenderer = (canvas) => new LuckRenderer(canvas);
+
+  // =========================================================================
+  // Theme: dj (Minimalist Vinyl Turntable — scratch back-and-forth + jumping notes + tonearm pivot red LED)
+  // =========================================================================
+
+  const DJ_NOTES = ['♪', '♫', '♩'];
+  const DJ_NOTE_COLORS = ['#e55b5b', '#e6a532', '#4c4844', '#55a86d'];
+
+  class DJRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      // 168x168 logical px rendered at 84x84 CSS px (crisp 2x Retina)
+      // Vinyl disc is centered at (84, 84) with radius 54; extra margin holds tonearm pivot & jumping notes
+      this.canvas.width = 168;
+      this.canvas.height = 168;
+
+      this.active = false;
+      this.online = false;
+      this.unread = false;
+
+      this.angle = -0.4;
+      this.armAngle = 0; // 0 = parked, 1 = on record
+      this.scratchActive = false;
+      this.scratchStart = 0;
+      this.scratchBaseAngle = 0;
+      this.scratchDuration = 1150;
+      this.notes = [];
+
+      this.rafId = null;
+      this.lastFrameTs = 0;
+    }
+
+    setState({ active, online, unread }) {
+      const wasActive = this.active;
+      this.active = Boolean(active);
+      this.online = Boolean(online);
+      this.unread = Boolean(unread);
+
+      if (this.active && !wasActive) {
+        this.startLoop();
+      } else if (!this.active && wasActive) {
+        this.stopLoop();
+      } else if (this.active) {
+        this.draw(performance.now());
+      }
+    }
+
+    triggerScratch() {
+      if (!this.active) return;
+      const now = performance.now();
+
+      // Always pop 3-4 playful musical notes jumping off the vinyl
+      this.spawnNotes(this.scratchActive ? 2 : 4);
+
+      if (!this.scratchActive) {
+        this.scratchActive = true;
+        this.scratchStart = now;
+        this.scratchBaseAngle = this.angle;
+      } else {
+        // Extend scratch smoothly if clicked rapidly like a real DJ
+        const elapsed = now - this.scratchStart;
+        if (elapsed > 520) {
+          this.scratchStart = now;
+          this.scratchBaseAngle = this.angle;
+        }
+      }
+
+      if (!this.rafId) {
+        this.startLoop();
+      }
+    }
+
+    spawnNotes(count) {
+      const now = performance.now();
+      for (let i = 0; i < count; i++) {
+        // Spawn around upper-left / top / left rim of the vinyl disc so they don't collide with tonearm base
+        const spawnAngle = -Math.PI * (0.28 + Math.random() * 0.68);
+        const startR = 38 + Math.random() * 14;
+        const x = 84 + Math.cos(spawnAngle) * startR;
+        const y = 84 + Math.sin(spawnAngle) * startR;
+        this.notes.push({
+          glyph: DJ_NOTES[Math.floor(Math.random() * DJ_NOTES.length)],
+          color: DJ_NOTE_COLORS[Math.floor(Math.random() * DJ_NOTE_COLORS.length)],
+          x,
+          y,
+          vx: (Math.random() - 0.52) * 28,
+          vy: -(34 + Math.random() * 24),
+          wobblePhase: Math.random() * Math.PI * 2,
+          born: now + i * 75,
+          life: 820 + Math.random() * 280,
+          size: 16 + Math.random() * 5,
+        });
+      }
+      if (this.notes.length > 16) {
+        this.notes = this.notes.slice(-16);
+      }
+    }
+
+    startLoop() {
+      if (this.rafId) return;
+      this.lastFrameTs = performance.now();
+      const loop = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        const dt = Math.min(0.05, (now - this.lastFrameTs) / 1000);
+        this.lastFrameTs = now;
+        this.update(now, dt);
+        this.draw(now);
+        this.rafId = requestAnimationFrame(loop);
+      };
+      this.rafId = requestAnimationFrame(loop);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    update(now, dt) {
+      // Smoothly move tonearm onto vinyl when online, unread, or scratching
+      const targetArm = this.online || this.unread || this.scratchActive ? 1 : 0;
+      this.armAngle += (targetArm - this.armAngle) * Math.min(1, dt * 8);
+
+      if (this.scratchActive) {
+        const t = (now - this.scratchStart) / this.scratchDuration;
+        if (t >= 1) {
+          this.scratchActive = false;
+          this.angle = this.scratchBaseAngle + 0.55;
+        } else {
+          // Authentic DJ back-and-forth scratch waveform (fwd -> sharp back -> fwd -> quick back -> settle)
+          const decay = 1 - t * 0.55;
+          const scratchWave =
+            Math.sin(t * Math.PI * 4.5) * 1.15 * decay +
+            Math.sin(t * Math.PI * 9.0) * 0.22 * (1 - t);
+          this.angle = this.scratchBaseAngle + scratchWave + t * 0.55;
+        }
+      } else if (this.online || this.unread) {
+        // Ultra-gentle ambient turntable spin (~18s per revolution)
+        this.angle += dt * 0.36;
+      }
+
+      // Update jumping musical notes
+      if (this.notes.length) {
+        this.notes = this.notes.filter((n) => now - n.born < n.life);
+      }
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 168, 168);
+
+      const cx = 84;
+      const cy = 84;
+      const r = 54;
+
+      // 1. Subtle machined platter rim shadow
+      ctx.save();
+      ctx.shadowColor = 'rgba(30, 28, 25, 0.16)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#2f2d2b';
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Rotating Vinyl Record
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.angle);
+
+      // Outer brushed aluminum rim
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#d8d4cc';
+      ctx.fill();
+
+      // Dark matte vinyl body
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = '#2d2b29';
+      ctx.fill();
+
+      // Fine vinyl micro-grooves
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      for (const gr of [46, 41, 36, 31, 26]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, gr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Specular vinyl reflection wedges (makes rotation & back-and-forth scratching super visible!)
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 3, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, -0.55, 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, Math.PI - 0.55, Math.PI + 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Warm cream center record label
+      ctx.beginPath();
+      ctx.arc(0, 0, 19.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f6f1e7';
+      ctx.fill();
+
+      // Signature warm-coral accent arc + cue tick on label (shows exact scratch twist!)
+      ctx.beginPath();
+      ctx.arc(0, 0, 19.5, -Math.PI * 0.72, Math.PI * 0.15);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#e7876f';
+      ctx.fill();
+
+      // Crisp inner cream ring
+      ctx.beginPath();
+      ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#fbf8f2';
+      ctx.fill();
+
+      // Small dark cue marker dot on the label rim
+      ctx.beginPath();
+      ctx.arc(14.8, 0, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#383633';
+      ctx.fill();
+
+      ctx.restore();
+
+      // 3. Center spindle (online sage-green / offline soft gray)
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.6, 0, Math.PI * 2);
+      ctx.fillStyle = this.online ? '#56b874' : '#b7b3ab';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 4. Minimalist Tonearm + Pivot Base (with integrated Red Unread LED at pivot root!)
+      const pivotX = 136;
+      const pivotY = 36;
+      const scratchJitter = this.scratchActive ? Math.sin((now - this.scratchStart) * 0.05) * 0.03 : 0;
+      // Parked angle (~0.18 rad) -> Playing on groove (~0.62 rad)
+      const armRot = 0.16 + this.armAngle * 0.44 + scratchJitter;
+
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(armRot);
+
+      // Tonearm shadow
+      ctx.save();
+      ctx.shadowColor = 'rgba(30, 28, 25, 0.18)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 2;
+
+      // Sleek tonearm tube
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 44);
+      ctx.lineTo(-9, 58);
+      ctx.strokeStyle = '#8b867e';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Metallic highlight along arm
+      ctx.beginPath();
+      ctx.moveTo(-0.5, 2);
+      ctx.lineTo(-0.5, 43);
+      ctx.lineTo(-9, 57);
+      ctx.strokeStyle = '#d4d0c8';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Cartridge headshell tip
+      ctx.save();
+      ctx.translate(-9, 58);
+      ctx.rotate(0.45);
+      roundedRectPath(ctx, -3.5, -2, 7, 11, 2.2);
+      ctx.fillStyle = '#3c3936';
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+      ctx.restore();
+
+      // Tonearm gimbal pivot base (at pivotX, pivotY) — hosts the integrated Red Unread LED!
+      ctx.save();
+      ctx.shadowColor = 'rgba(30, 28, 25, 0.15)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 1.5;
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, 12.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#fbfaf7';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, 12.5, 0, Math.PI * 2);
+      ctx.strokeStyle = this.unread ? 'rgba(229, 91, 91, 0.36)' : 'rgba(56, 53, 48, 0.16)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      if (this.unread) {
+        // Integrated coral-red breathing LED right in the tonearm root!
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0045);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pivotX, pivotY, 9.5 + pulse * 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(229, 91, 91, ${0.16 + pulse * 0.16})`;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(pivotX, pivotY, 7.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#e55b5b';
+        ctx.fill();
+        // Tiny LED specular gleam
+        ctx.beginPath();
+        ctx.arc(pivotX - 2, pivotY - 2, 1.8, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.fill();
+        ctx.restore();
+      } else {
+        // Quiet brushed-metal pivot cap when no unread message
+        ctx.beginPath();
+        ctx.arc(pivotX, pivotY, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#cbc6bd';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(pivotX, pivotY, 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = '#8b867e';
+        ctx.fill();
+      }
+
+      // 5. Jumping Musical Notes!
+      for (const n of this.notes) {
+        const age = now - n.born;
+        if (age < 0) continue;
+        const p = Math.min(1, age / n.life);
+        // Smooth ease-out jump trajectory + gentle sway
+        const easeOut = 1 - Math.pow(1 - p, 2.2);
+        const nx = n.x + n.vx * easeOut + Math.sin(p * 6 + n.wobblePhase) * 3.5;
+        const ny = n.y + n.vy * easeOut;
+        const alpha = p < 0.18 ? p / 0.18 : 1 - Math.pow((p - 0.18) / 0.82, 1.6);
+        const scale = p < 0.2 ? 0.65 + (p / 0.2) * 0.45 : 1.1 - p * 0.25;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.translate(nx, ny);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = n.color;
+        ctx.font = `700 ${n.size}px -apple-system, BlinkMacSystemFont, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(n.glyph, 0, 0);
+        ctx.restore();
+      }
+    }
+  }
+
+  window.createDJRenderer = (canvas) => new DJRenderer(canvas);
 })();

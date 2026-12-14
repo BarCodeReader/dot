@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -29,6 +29,7 @@
     missBtn: document.getElementById('miss-btn'),
     catCanvas: document.getElementById('cat-canvas'),
     luckCanvas: document.getElementById('luck-canvas'),
+    djCanvas: document.getElementById('dj-canvas'),
     btnLabel: document.getElementById('btn-label'),
     unreadDot: document.getElementById('unread-dot'),
     whisperText: document.getElementById('whisper-text'),
@@ -219,6 +220,11 @@
   const luckRenderer =
     els.luckCanvas && typeof window.createLuckRenderer === 'function'
       ? window.createLuckRenderer(els.luckCanvas)
+      : null;
+
+  const djRenderer =
+    els.djCanvas && typeof window.createDJRenderer === 'function'
+      ? window.createDJRenderer(els.djCanvas)
       : null;
 
   function getAvailableThemes() {
@@ -520,6 +526,14 @@
       });
     }
 
+    if (djRenderer) {
+      djRenderer.setState({
+        active: state.theme === 'dj',
+        online: state.connected && state.partnerOnline,
+        unread: state.hasUnread,
+      });
+    }
+
     els.topStat.textContent = buildTopStats();
     els.whisperText.textContent = buildFooterStats();
     updateTabIndicator(state.hasUnread, state.connected && state.partnerOnline);
@@ -721,6 +735,9 @@
     }
     if (luckRenderer) {
       luckRenderer.triggerSpin();
+    }
+    if (djRenderer) {
+      djRenderer.triggerScratch();
     }
 
     // Publish real-time event + retained state for offline resilience

@@ -531,6 +531,43 @@ body.is-native-widget .lamp-widget[data-theme="luck"][data-unread="true"] .miss-
   transform: scale(0.94);
 }
 
+/* DJ Turntable Theme Canvas (Vinyl Disc + Tonearm + Integrated Pivot Red LED + Jumping Notes) */
+.dj-canvas {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.lamp-widget[data-theme="dj"] .dj-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="dj"] .core-dot,
+.lamp-widget[data-theme="dj"] .unread-dot {
+  display: none;
+}
+
+.lamp-widget[data-theme="dj"] .miss-btn,
+.lamp-widget[data-theme="dj"] .miss-btn:hover,
+.lamp-widget[data-theme="dj"] .miss-btn:active,
+body.is-native-widget .lamp-widget[data-theme="dj"] .miss-btn.is-native-hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.lamp-widget[data-theme="dj"] .btn-label {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(251, 250, 247, 0.94);
+  box-shadow: 0 2px 10px rgba(32, 30, 26, 0.16);
+  color: var(--ink);
+}
+
 /* Label ONLY appears on hover when unread red dot is present */
 .btn-label {
   position: relative;
@@ -865,6 +902,11 @@ body.is-native-widget .cat-canvas,
 body.is-native-widget .luck-canvas {
   width: 44px;
   height: 44px;
+}
+
+body.is-native-widget .dj-canvas {
+  width: 84px;
+  height: 84px;
 }
 
 body.is-native-widget .unread-dot {
