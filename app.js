@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.5.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -22,6 +22,7 @@
 
     widgetHost: document.getElementById('widget-host'),
     lampWidget: document.getElementById('lamp-widget'),
+    auraCanvas: document.getElementById('aura-canvas'),
     updateDot: document.getElementById('update-dot'),
     topStat: document.getElementById('top-stat'),
     pipBtn: document.getElementById('pip-btn'),
@@ -127,7 +128,7 @@
 
   // ---------------- Dynamic Discreet Favicon & Title ----------------
   function updateTabIndicator(hasUnread, partnerOnline = false) {
-    document.title = hasUnread ? '• Dot' : '· Dot';
+    document.title = hasUnread ? '✦ Dot' : '· Dot';
 
     const canvas = document.createElement('canvas');
     canvas.width = 64;
@@ -135,13 +136,25 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    // Soft warm sunlit aura ring behind the orb when unread (zero red-dot anxiety!)
+    if (hasUnread) {
+      const grad = ctx.createRadialGradient(32, 32, 16, 32, 32, 31);
+      grad.addColorStop(0, 'rgba(246, 188, 112, 0.72)');
+      grad.addColorStop(0.65, 'rgba(244, 162, 128, 0.35)');
+      grad.addColorStop(1, 'rgba(244, 162, 128, 0)');
+      ctx.beginPath();
+      ctx.arc(32, 32, 31, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
     // Minimalist light orb
     ctx.beginPath();
-    ctx.arc(32, 32, 22, 0, Math.PI * 2);
+    ctx.arc(32, 32, 20, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#d8d5ce';
+    ctx.strokeStyle = hasUnread ? '#efb062' : '#d8d5ce';
     ctx.stroke();
 
     // Center presence dot (sage green if partner online, soft gray otherwise)
@@ -149,19 +162,6 @@
     ctx.arc(32, 32, 5, 0, Math.PI * 2);
     ctx.fillStyle = partnerOnline ? '#68b47c' : '#c6c3bb';
     ctx.fill();
-
-    // Red unread dot on top-right
-    if (hasUnread) {
-      ctx.beginPath();
-      ctx.arc(49, 16, 11, 0, Math.PI * 2);
-      ctx.fillStyle = '#f5f4f0';
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(49, 16, 8, 0, Math.PI * 2);
-      ctx.fillStyle = '#e55b5b';
-      ctx.fill();
-    }
 
     let link = document.querySelector("link[rel~='icon']");
     if (!link) {
@@ -231,6 +231,11 @@
   const tennisRenderer =
     els.tennisCanvas && typeof window.createTennisRenderer === 'function'
       ? window.createTennisRenderer(els.tennisCanvas)
+      : null;
+
+  const auraRenderer =
+    els.auraCanvas && typeof window.createAuraParticleRenderer === 'function'
+      ? window.createAuraParticleRenderer(els.auraCanvas)
       : null;
 
   function getAvailableThemes() {
@@ -546,6 +551,10 @@
       });
     }
 
+    if (auraRenderer) {
+      auraRenderer.setUnread(state.hasUnread);
+    }
+
     els.topStat.textContent = buildTopStats();
     els.whisperText.textContent = buildFooterStats();
     updateTabIndicator(state.hasUnread, state.connected && state.partnerOnline);
@@ -753,6 +762,9 @@
     }
     if (tennisRenderer) {
       tennisRenderer.triggerHit();
+    }
+    if (auraRenderer && wasReplying) {
+      auraRenderer.triggerBurst();
     }
 
     // Publish real-time event + retained state for offline resilience

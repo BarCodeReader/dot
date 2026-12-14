@@ -565,12 +565,23 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         let hasUpdate = pendingUpdate != nil
 
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            // Outer minimalist ring (adapts to Light/Dark menu bar via labelColor)
+            // Warm sunlit glow halo when unread (replaces anxious red dot)
+            if unread {
+                let haloRect = NSRect(x: 1.4, y: 1.4, width: 15.2, height: 15.2)
+                NSColor(calibratedRed: 0.96, green: 0.72, blue: 0.42, alpha: 0.34).setFill()
+                NSBezierPath(ovalIn: haloRect).fill()
+            }
+
+            // Outer minimalist ring (turns warm sunlit gold when unread; adapts to Light/Dark menu bar otherwise)
             let ringRect = NSRect(x: 3.0, y: 3.0, width: 12.0, height: 12.0)
             let ringPath = NSBezierPath(ovalIn: ringRect)
-            ringPath.lineWidth = 1.35
-            let ringAlpha: CGFloat = visible ? 0.88 : 0.42
-            NSColor.labelColor.withAlphaComponent(ringAlpha).setStroke()
+            ringPath.lineWidth = unread ? 1.65 : 1.35
+            if unread {
+                NSColor(calibratedRed: 0.94, green: 0.67, blue: 0.34, alpha: 1.0).setStroke()
+            } else {
+                let ringAlpha: CGFloat = visible ? 0.88 : 0.42
+                NSColor.labelColor.withAlphaComponent(ringAlpha).setStroke()
+            }
             ringPath.stroke()
 
             // Center online/offline dot
@@ -586,13 +597,6 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                 let yellowDot = NSRect(x: 1.6, y: 11.8, width: 4.4, height: 4.4)
                 NSColor(calibratedRed: 0.92, green: 0.70, blue: 0.22, alpha: 1.0).setFill()
                 NSBezierPath(ovalIn: yellowDot).fill()
-            }
-
-            // Coral-red unread indicator dot on top-right
-            if unread {
-                let redDot = NSRect(x: 11.4, y: 11.4, width: 5.2, height: 5.2)
-                NSColor(calibratedRed: 0.90, green: 0.36, blue: 0.36, alpha: 1.0).setFill()
-                NSBezierPath(ovalIn: redDot).fill()
             }
             return true
         }
@@ -635,7 +639,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         menu.addItem(statusHeader)
 
         if hasUnread {
-            let unreadNote = NSMenuItem(title: "● 收到一条新想念", action: #selector(showWidget), keyEquivalent: "")
+            let unreadNote = NSMenuItem(title: "✦ 收到一份暖光想念", action: #selector(showWidget), keyEquivalent: "")
             unreadNote.target = self
             menu.addItem(unreadNote)
         }

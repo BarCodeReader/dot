@@ -1256,26 +1256,26 @@
 
       ctx.beginPath();
       ctx.arc(pivotX, pivotY, 12.5, 0, Math.PI * 2);
-      ctx.strokeStyle = this.unread ? 'rgba(229, 91, 91, 0.36)' : 'rgba(56, 53, 48, 0.16)';
+      ctx.strokeStyle = this.unread ? 'rgba(242, 178, 102, 0.5)' : 'rgba(56, 53, 48, 0.16)';
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
       if (this.unread) {
-        // Integrated coral-red breathing LED right in the tonearm root!
-        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0045);
+        // Warm vintage-amp amber-peach ambient lamp right in the tonearm root (zero work-dot anxiety!)
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0034);
         ctx.save();
         ctx.beginPath();
-        ctx.arc(pivotX, pivotY, 9.5 + pulse * 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(229, 91, 91, ${0.16 + pulse * 0.16})`;
+        ctx.arc(pivotX, pivotY, 10 + pulse * 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(245, 186, 112, ${0.22 + pulse * 0.18})`;
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(pivotX, pivotY, 7.2, 0, Math.PI * 2);
-        ctx.fillStyle = '#e55b5b';
+        ctx.arc(pivotX, pivotY, 7.0, 0, Math.PI * 2);
+        ctx.fillStyle = '#f2ae5c';
         ctx.fill();
-        // Tiny LED specular gleam
+        // Soft sunlit highlight
         ctx.beginPath();
-        ctx.arc(pivotX - 2, pivotY - 2, 1.8, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.arc(pivotX - 2, pivotY - 2, 2.0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 252, 240, 0.8)';
         ctx.fill();
         ctx.restore();
       } else {
@@ -1705,4 +1705,178 @@
   }
 
   window.createTennisRenderer = (canvas) => new TennisRenderer(canvas);
+
+  // =========================================================================
+  // Ambient Warm Aura & Radiating Stardust Particles (replaces anxious red dot)
+  // =========================================================================
+
+  const AURA_COLORS = [
+    '246, 186, 108', // sunlit honey gold
+    '244, 158, 134', // soft warm peach-rose
+    '250, 212, 146', // warm champagne
+    '238, 168, 122', // apricot glow
+  ];
+
+  class AuraParticleRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      // 200x200 logical px scaled smoothly to full widget area (crisp 2x Retina)
+      this.canvas.width = 200;
+      this.canvas.height = 200;
+
+      this.unread = false;
+      this.particles = [];
+      this.rafId = null;
+      this.lastFrameTs = 0;
+      this.spawnAcc = 0;
+    }
+
+    setUnread(isUnread) {
+      const next = Boolean(isUnread);
+      if (next === this.unread) return;
+      this.unread = next;
+
+      if (this.unread) {
+        // Seed a soft welcoming ring of gentle particles right away
+        for (let i = 0; i < 6; i++) {
+          this.spawnParticle(false, Math.random() * 0.45);
+        }
+        this.startLoop();
+      }
+      // If unread turned false, existing particles gently finish fading out and loop auto-stops
+    }
+
+    triggerBurst() {
+      for (let i = 0; i < 10; i++) {
+        this.spawnParticle(true, 0);
+      }
+      this.startLoop();
+    }
+
+    spawnParticle(isBurst = false, initialProgress = 0) {
+      const angle = Math.random() * Math.PI * 2;
+      const startR = isBurst ? 56 + Math.random() * 6 : 54 + Math.random() * 8;
+      const speed = isBurst ? 26 + Math.random() * 18 : 13 + Math.random() * 11;
+      const life = isBurst ? 0.9 + Math.random() * 0.4 : 1.7 + Math.random() * 1.1;
+      const color = AURA_COLORS[Math.floor(Math.random() * AURA_COLORS.length)];
+      const isStar = Math.random() < 0.28;
+
+      this.particles.push({
+        angle,
+        swirl: (Math.random() - 0.5) * 0.55,
+        r: startR + initialProgress * speed * life,
+        speed,
+        age: initialProgress * life,
+        life,
+        size: isStar ? 3.2 + Math.random() * 1.8 : 2.0 + Math.random() * 2.2,
+        color,
+        isStar,
+      });
+
+      if (this.particles.length > 26) {
+        this.particles.shift();
+      }
+    }
+
+    startLoop() {
+      if (this.rafId) return;
+      this.lastFrameTs = performance.now();
+      const loop = (now) => {
+        const dt = Math.min(0.05, (now - this.lastFrameTs) / 1000);
+        this.lastFrameTs = now;
+        this.update(dt);
+        this.draw(now);
+
+        if (this.unread || this.particles.length > 0) {
+          this.rafId = requestAnimationFrame(loop);
+        } else {
+          this.rafId = null;
+          this.ctx?.clearRect(0, 0, 200, 200);
+        }
+      };
+      this.rafId = requestAnimationFrame(loop);
+    }
+
+    update(dt) {
+      if (this.unread) {
+        this.spawnAcc += dt;
+        const interval = 0.16; // ~6 serene particles/sec
+        while (this.spawnAcc >= interval) {
+          this.spawnAcc -= interval;
+          this.spawnParticle(false, 0);
+        }
+      }
+
+      for (const p of this.particles) {
+        p.age += dt;
+        p.r += p.speed * dt;
+        p.angle += p.swirl * dt;
+      }
+      this.particles = this.particles.filter((p) => p.age < p.life && p.r < 104);
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 200, 200);
+
+      const cx = 100;
+      const cy = 100;
+
+      // Soft pulsing ambient glow ring right around the circular button
+      if (this.unread) {
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0022);
+        const outerR = 78 + pulse * 10;
+        const grad = ctx.createRadialGradient(cx, cy, 44, cx, cy, outerR);
+        grad.addColorStop(0, `rgba(247, 198, 126, ${0.32 + pulse * 0.12})`);
+        grad.addColorStop(0.55, `rgba(244, 166, 132, ${0.14 + pulse * 0.08})`);
+        grad.addColorStop(1, 'rgba(244, 166, 132, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Radiating warm particles
+      for (const p of this.particles) {
+        const t = p.age / p.life;
+        // Smooth bell opacity: gentle fade-in (0..0.22), serene drift, soft dissolve (0.45..1.0)
+        const alpha =
+          t < 0.22
+            ? t / 0.22
+            : Math.pow(1 - (t - 0.22) / 0.78, 1.5);
+        const px = cx + Math.cos(p.angle) * p.r;
+        const py = cy + Math.sin(p.angle) * p.r;
+        const radius = p.size * (1 - t * 0.35);
+
+        ctx.save();
+        if (p.isStar) {
+          // Tiny delicate 4-point warm stardust twinkle
+          ctx.fillStyle = `rgba(${p.color}, ${alpha * 0.92})`;
+          ctx.beginPath();
+          ctx.moveTo(px, py - radius * 1.4);
+          ctx.quadraticCurveTo(px, py, px + radius * 1.4, py);
+          ctx.quadraticCurveTo(px, py, px, py + radius * 1.4);
+          ctx.quadraticCurveTo(px, py, px - radius * 1.4, py);
+          ctx.quadraticCurveTo(px, py, px, py - radius * 1.4);
+          ctx.fill();
+        } else {
+          // Soft glowing warm light orb
+          const glowR = radius * 2.6;
+          const g = ctx.createRadialGradient(px, py, 0, px, py, glowR);
+          g.addColorStop(0, `rgba(255, 250, 236, ${alpha * 0.95})`);
+          g.addColorStop(0.45, `rgba(${p.color}, ${alpha * 0.78})`);
+          g.addColorStop(1, `rgba(${p.color}, 0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py, glowR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  window.createAuraParticleRenderer = (canvas) => new AuraParticleRenderer(canvas);
 })();

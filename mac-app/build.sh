@@ -85,6 +85,12 @@ for (px, filename) in sizes {
     ctx.addPath(bgPath)
     ctx.strokePath()
 
+    // Warm sunlit halo behind the white orb (cozy lamp aesthetic, zero red-dot anxiety)
+    let haloD = s * 0.72
+    let haloRect = CGRect(x: (s - haloD) / 2, y: (s - haloD) / 2, width: haloD, height: haloD)
+    ctx.setFillColor(red: 0.96, green: 0.74, blue: 0.44, alpha: 0.24)
+    ctx.fillEllipse(in: haloRect)
+
     // Soft white center orb with subtle shadow
     let orbD = s * 0.54
     let orbRect = CGRect(x: (s - orbD) / 2, y: (s - orbD) / 2, width: orbD, height: orbD)
@@ -92,7 +98,7 @@ for (px, filename) in sizes {
     ctx.setShadow(
         offset: CGSize(width: 0, height: -s * 0.02),
         blur: s * 0.06,
-        color: CGColor(red: 0.12, green: 0.11, blue: 0.10, alpha: 0.14)
+        color: CGColor(red: 0.94, green: 0.68, blue: 0.36, alpha: 0.35)
     )
     ctx.setFillColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
     ctx.fillEllipse(in: orbRect)
@@ -104,15 +110,18 @@ for (px, filename) in sizes {
     ctx.setFillColor(red: 0.41, green: 0.71, blue: 0.49, alpha: 1.0)
     ctx.fillEllipse(in: gRect)
 
-    // Coral-red unread dot on top-right rim
-    let rD = s * 0.14
-    let rCX = orbRect.maxX - orbD * 0.15
-    let rCY = orbRect.maxY - orbD * 0.15
-    let haloD = rD * 1.38
-    ctx.setFillColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-    ctx.fillEllipse(in: CGRect(x: rCX - haloD / 2, y: rCY - haloD / 2, width: haloD, height: haloD))
-    ctx.setFillColor(red: 0.90, green: 0.36, blue: 0.36, alpha: 1.0)
-    ctx.fillEllipse(in: CGRect(x: rCX - rD / 2, y: rCY - rD / 2, width: rD, height: rD))
+    // Delicate floating warm stardust particles around orb
+    let sparkles: [(CGFloat, CGFloat, CGFloat)] = [
+        (0.24, 0.74, 0.036),
+        (0.77, 0.76, 0.044),
+        (0.80, 0.30, 0.032),
+        (0.22, 0.34, 0.028),
+    ]
+    for (fx, fy, fr) in sparkles {
+        let pd = s * fr * 2
+        ctx.setFillColor(red: 0.96, green: 0.70, blue: 0.38, alpha: 0.9)
+        ctx.fillEllipse(in: CGRect(x: s * fx - pd / 2, y: s * fy - pd / 2, width: pd, height: pd))
+    }
 
     if let cgImg = ctx.makeImage() {
         let url = URL(fileURLWithPath: "\(outDir)/\(filename)") as CFURL
@@ -174,9 +183,9 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.4.0</string>
+  <string>1.5.0</string>
   <key>CFBundleVersion</key>
-  <string>8</string>
+  <string>9</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSUIElement</key>
