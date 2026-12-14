@@ -24,11 +24,15 @@
   }
 
   function rpcHeaders(anonKey) {
-    return {
+    const headers = {
       apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
       'Content-Type': 'application/json',
     };
+    // Legacy JWT anon keys (eyJ...) accept Bearer; new sb_publishable_ keys authenticate via apikey header
+    if (anonKey.startsWith('eyJ')) {
+      headers.Authorization = `Bearer ${anonKey}`;
+    }
+    return headers;
   }
 
   function loadLocalHistory(room) {
