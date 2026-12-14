@@ -1,0 +1,10 @@
+{
+  "version": "1.1.0",
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js",
+    "themes.js"
+  ],
+  "notes": "新增像素三花猫皮肤、右键主题切换、未读小红点计数、小黄点自动检查与一键热升级"
+}

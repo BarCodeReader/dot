@@ -1,9 +1,12 @@
 (() => {
   'use strict';
 
+  const APP_VERSION = '1.1.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
+  const THEME_STORAGE_KEY = 'jkcp_theme';
+  const MAX_STORED_PINGS = 100;
 
   // ---------------- DOM References ----------------
   const els = {
@@ -18,15 +21,19 @@
 
     widgetHost: document.getElementById('widget-host'),
     lampWidget: document.getElementById('lamp-widget'),
+    updateDot: document.getElementById('update-dot'),
     topStat: document.getElementById('top-stat'),
     pipBtn: document.getElementById('pip-btn'),
     rippleLayer: document.getElementById('ripple-layer'),
     missBtn: document.getElementById('miss-btn'),
+    catCanvas: document.getElementById('cat-canvas'),
     btnLabel: document.getElementById('btn-label'),
+    unreadDot: document.getElementById('unread-dot'),
     whisperText: document.getElementById('whisper-text'),
 
     pipPlaceholder: document.getElementById('pip-placeholder'),
     pipReturnBtn: document.getElementById('pip-return-btn'),
+    toggleThemeBtn: document.getElementById('toggle-theme-btn'),
     copyPartnerBtn: document.getElementById('copy-partner-btn'),
     openPartnerBtn: document.getElementById('open-partner-btn'),
     resetRoomBtn: document.getElementById('reset-room-btn'),
@@ -196,8 +203,34 @@
   let bcChannel = null;
   let pipWindow = null;
   let suppressClickUntil = 0;
+  let lastRenderedUnreadCount = 0;
   const seenMsgIds = new Set();
   const liveReceivedTs = new Set();
+
+  const calicoRenderer =
+    els.catCanvas && typeof window.createCalicoRenderer === 'function'
+      ? window.createCalicoRenderer(els.catCanvas)
+      : null;
+
+  function getAvailableThemes() {
+    return Array.isArray(window.DOT_THEMES) && window.DOT_THEMES.length
+      ? window.DOT_THEMES
+      : [{ id: 'minimal', name: '极简小点' }];
+  }
+
+  function loadInitialTheme() {
+    const validIds = new Set(getAvailableThemes().map((t) => t.id));
+    if (window.__DOT_INITIAL_THEME__ && validIds.has(window.__DOT_INITIAL_THEME__)) {
+      return window.__DOT_INITIAL_THEME__;
+    }
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved && validIds.has(saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return 'minimal';
+  }
 
   // ---------------- Native macOS App Bridge ----------------
   const isNativeWidget =
@@ -219,6 +252,29 @@
     suppressClickUntil = Date.now() + ms;
   };
 
+  window.dotSetTheme = (themeId) => {
+    const valid = getAvailableThemes().some((t) => t.id === themeId);
+    if (!valid) return;
+    state.theme = themeId;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeId);
+    } catch {
+      // ignore
+    }
+    renderWidget();
+  };
+
+  window.dotSetUpdateAvailable = (available, remoteVersion = '') => {
+    state.updateAvailable = Boolean(available);
+    state.remoteVersion = remoteVersion || '';
+    if (els.updateDot) {
+      els.updateDot.title = state.remoteVersion
+        ? `发现新版本 v${state.remoteVersion}（右键菜单升级）`
+        : '发现新版本（右键菜单升级）';
+    }
+    renderWidget();
+  };
+
   window.dotBeforeQuit = () => {
     if (activeRoute) {
       publishPresence(false);
@@ -231,9 +287,13 @@
       if (!handler) return;
       handler.postMessage({
         unread: state.hasUnread,
+        unreadCount: state.unreadCount,
         online: state.connected && state.partnerOnline,
         connected: state.connected,
         transport: state.transportLabel,
+        theme: state.theme,
+        themes: getAvailableThemes(),
+        version: APP_VERSION,
         stats: [buildTopStats(), buildFooterStats()].filter(Boolean).join(' · '),
       });
     } catch {
@@ -242,6 +302,9 @@
   }
 
   let state = {
+    theme: loadInitialTheme(),
+    updateAvailable: false,
+    remoteVersion: '',
     connected: false,
     transportLabel: '连接中',
     partnerOnline: false,
@@ -278,7 +341,7 @@
       const parsed = JSON.parse(raw);
       const today = todayStr();
       const sentToday = parsed.day === today ? Number(parsed.sentToday || 0) : 0;
-      const pings = Array.isArray(parsed.pings) ? parsed.pings.slice(-30) : [];
+      const pings = Array.isArray(parsed.pings) ? parsed.pings.slice(-MAX_STORED_PINGS) : [];
       state.myState = {
         day: today,
         sentToday,
@@ -304,7 +367,7 @@
   function normalizeRemoteState(raw) {
     const today = todayStr();
     const pings = Array.isArray(raw?.pings)
-      ? raw.pings.map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(-30)
+      ? raw.pings.map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(-MAX_STORED_PINGS)
       : [];
     const lastPingTs = Number(raw?.lastPingTs || 0);
     if (lastPingTs > 0 && !pings.includes(lastPingTs)) {
@@ -318,7 +381,7 @@
       totalSent: Math.max(Number(raw?.totalSent || 0), sentToday, pings.length),
       lastPingTs,
       lastSeenTs: Number(raw?.lastSeenTs || 0),
-      pings: pings.slice(-30),
+      pings: pings.slice(-MAX_STORED_PINGS),
     };
   }
 
@@ -390,9 +453,36 @@
   }
 
   function renderWidget() {
+    els.lampWidget.dataset.theme = state.theme;
     els.lampWidget.dataset.unread = String(state.hasUnread);
+    els.lampWidget.dataset.update = String(state.updateAvailable);
     els.lampWidget.dataset.connected = String(state.connected);
     els.lampWidget.dataset.online = String(state.partnerOnline);
+
+    // Update red dot vs count badge (unread=1 => pure dot, unread>=2 => 2, 3, ..., 99+)
+    if (els.unreadDot) {
+      const showCount = state.hasUnread && state.unreadCount >= 2;
+      const badgeText = showCount
+        ? (state.unreadCount > 99 ? '99+' : String(state.unreadCount))
+        : '';
+      els.unreadDot.textContent = badgeText;
+      els.unreadDot.classList.toggle('has-count', showCount);
+
+      if (state.unreadCount > lastRenderedUnreadCount && state.unreadCount >= 2) {
+        els.unreadDot.classList.remove('is-bumping');
+        void els.unreadDot.offsetWidth;
+        els.unreadDot.classList.add('is-bumping');
+      }
+      lastRenderedUnreadCount = state.unreadCount;
+    }
+
+    if (calicoRenderer) {
+      calicoRenderer.setState({
+        active: state.theme === 'calico',
+        online: state.connected && state.partnerOnline,
+        unread: state.hasUnread,
+      });
+    }
 
     els.topStat.textContent = buildTopStats();
     els.whisperText.textContent = buildFooterStats();
@@ -496,7 +586,7 @@
     state.partnerState.lastPingTs = Math.max(state.partnerState.lastPingTs, ts);
     if (!state.partnerState.pings.includes(ts)) {
       state.partnerState.pings.push(ts);
-      state.partnerState.pings = state.partnerState.pings.slice(-30);
+      state.partnerState.pings = state.partnerState.pings.slice(-MAX_STORED_PINGS);
     }
 
     recomputeUnread();
@@ -509,7 +599,7 @@
       // Merge partner pings without losing newer live events
       const mergedPings = Array.from(new Set([...state.partnerState.pings, ...normalized.pings]))
         .sort((a, b) => a - b)
-        .slice(-30);
+        .slice(-MAX_STORED_PINGS);
       const today = todayStr();
       state.partnerState = {
         day: today,
@@ -528,7 +618,7 @@
       const today = todayStr();
       const mergedPings = Array.from(new Set([...state.myState.pings, ...normalized.pings]))
         .sort((a, b) => a - b)
-        .slice(-30);
+        .slice(-MAX_STORED_PINGS);
       state.myState = {
         day: today,
         sentToday: Math.max(
@@ -566,7 +656,7 @@
       );
     }
     state.myState.pings.push(now);
-    state.myState.pings = state.myState.pings.slice(-30);
+    state.myState.pings = state.myState.pings.slice(-MAX_STORED_PINGS);
 
     const pingPayload = {
       id: generateMsgId(),
@@ -582,6 +672,9 @@
     // Clear own red dot & text immediately (if replying) and send response in one click
     recomputeUnread();
     spawnRipple(wasReplying ? 'resonance' : 'sent');
+    if (calicoRenderer) {
+      calicoRenderer.triggerHappy();
+    }
 
     // Publish real-time event + retained state for offline resilience
     if (mqttClient && mqttClient.connected) {
@@ -822,6 +915,16 @@
       returnWidgetFromPiP();
     }
   });
+
+  if (els.toggleThemeBtn) {
+    els.toggleThemeBtn.addEventListener('click', () => {
+      const list = getAvailableThemes();
+      const idx = list.findIndex((t) => t.id === state.theme);
+      const next = list[(idx + 1) % list.length];
+      window.dotSetTheme(next.id);
+      showToast(`已切换：${next.name}`);
+    });
+  }
 
   els.copyPartnerBtn.addEventListener('click', () => {
     if (!activeRoute) return;

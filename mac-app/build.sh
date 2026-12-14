@@ -15,8 +15,8 @@ TMP_BUILD="${SCRIPT_DIR}/.build_tmp"
 rm -rf "${APP_BUNDLE}" "${TMP_BUILD}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}" "${WEB_DST_DIR}" "${TMP_BUILD}"
 
-# Embed static web assets + mqtt.min.js so Dot.app works standalone with zero external CDN or server
-cp "${WEB_SRC_DIR}/index.html" "${WEB_SRC_DIR}/styles.css" "${WEB_SRC_DIR}/app.js" "${WEB_SRC_DIR}/mqtt.min.js" "${WEB_DST_DIR}/"
+# Embed static web assets + mqtt.min.js + version.json so Dot.app works standalone with zero external CDN or server
+cp "${WEB_SRC_DIR}/index.html" "${WEB_SRC_DIR}/styles.css" "${WEB_SRC_DIR}/app.js" "${WEB_SRC_DIR}/themes.js" "${WEB_SRC_DIR}/mqtt.min.js" "${WEB_SRC_DIR}/version.json" "${WEB_DST_DIR}/"
 
 echo "Compiling ${APP_NAME}..."
 BIN_ARM64="${TMP_BUILD}/${APP_NAME}_arm64"
@@ -174,9 +174,9 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0</string>
+  <string>1.1.0</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>2</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSUIElement</key>

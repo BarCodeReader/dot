@@ -6,9 +6,16 @@ import WebKit
 
 enum Prefs {
     static let urlKey = "DotWidgetURL"
+    static let themeKey = "DotWidgetTheme"
     static let originXKey = "DotWindowOriginX"
     static let originYKey = "DotWindowOriginY"
     static let defaultDemoURL = "dot://local/index.html#room=mac_preview_01&role=a"
+    static let updateBaseURL = "https://barcodereader.github.io/dot"
+
+    static var savedTheme: String {
+        get { UserDefaults.standard.string(forKey: themeKey) ?? "minimal" }
+        set { UserDefaults.standard.set(newValue, forKey: themeKey) }
+    }
 
     static var savedURL: String? {
         get { UserDefaults.standard.string(forKey: urlKey) }
@@ -44,16 +51,61 @@ enum Prefs {
     }
 }
 
+// MARK: - SemVer & Hot-Update Manifest
+
+struct UpdateManifest: Codable {
+    let version: String
+    let files: [String]
+    let notes: String?
+}
+
+func compareSemVer(_ a: String, _ b: String) -> Int {
+    let pa = a.split(separator: ".").map { Int($0) ?? 0 }
+    let pb = b.split(separator: ".").map { Int($0) ?? 0 }
+    let n = max(pa.count, pb.count)
+    for i in 0..<n {
+        let va = i < pa.count ? pa[i] : 0
+        let vb = i < pb.count ? pb[i] : 0
+        if va != vb { return va < vb ? -1 : 1 }
+    }
+    return 0
+}
+
+func readVersionFromDir(_ dir: URL) -> String {
+    let url = dir.appendingPathComponent("version.json")
+    guard let data = try? Data(contentsOf: url),
+          let manifest = try? JSONDecoder().decode(UpdateManifest.self, from: data) else {
+        return "1.0.0"
+    }
+    return manifest.version
+}
+
 // MARK: - Embedded Loopback HTTP Server (127.0.0.1 only, zero firewall prompt)
 
 final class EmbeddedHTTPServer {
-    private let webRootURL: URL
+    private let bundleWebURL: URL
+    private let overrideWebURL: URL
+    private var useOverride: Bool = false
     private var listenFD: Int32 = -1
     private(set) var port: UInt16 = 0
     private let queue = DispatchQueue(label: "com.jkcp.dot.http", qos: .userInitiated)
 
-    init(webRootURL: URL) {
-        self.webRootURL = webRootURL
+    init(bundleWebURL: URL, overrideWebURL: URL) {
+        self.bundleWebURL = bundleWebURL
+        self.overrideWebURL = overrideWebURL
+        refreshActiveSource()
+    }
+
+    func refreshActiveSource() {
+        let bundleVer = readVersionFromDir(bundleWebURL)
+        let overrideVer = readVersionFromDir(overrideWebURL)
+        useOverride = FileManager.default.fileExists(atPath: overrideWebURL.appendingPathComponent("index.html").path)
+            && compareSemVer(overrideVer, bundleVer) > 0
+    }
+
+    var activeVersion: String {
+        refreshActiveSource()
+        return useOverride ? readVersionFromDir(overrideWebURL) : readVersionFromDir(bundleWebURL)
     }
 
     func start() -> Bool {
@@ -130,7 +182,14 @@ final class EmbeddedHTTPServer {
         }
 
         let fileName = (rawPath as NSString).lastPathComponent
-        let fileURL = webRootURL.appendingPathComponent(fileName)
+        let overrideCandidate = overrideWebURL.appendingPathComponent(fileName)
+        let bundleCandidate = bundleWebURL.appendingPathComponent(fileName)
+        let fileURL: URL
+        if useOverride && FileManager.default.fileExists(atPath: overrideCandidate.path) {
+            fileURL = overrideCandidate
+        } else {
+            fileURL = bundleCandidate
+        }
 
         guard FileManager.default.fileExists(atPath: fileURL.path),
               let data = try? Data(contentsOf: fileURL) else {
@@ -144,6 +203,7 @@ final class EmbeddedHTTPServer {
         case "html": mimeType = "text/html; charset=utf-8"
         case "css":  mimeType = "text/css; charset=utf-8"
         case "js":   mimeType = "application/javascript; charset=utf-8"
+        case "json": mimeType = "application/json; charset=utf-8"
         case "png":  mimeType = "image/png"
         case "svg":  mimeType = "image/svg+xml"
         default:     mimeType = "application/octet-stream"
@@ -355,6 +415,9 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private let showNotificationName = Notification.Name("com.jkcp.dot.showWidget")
     private var hotKeyRef: EventHotKeyRef?
     private var localServer: EmbeddedHTTPServer?
+    private var updateCheckTimer: Timer?
+    private var bundleWebDir: URL?
+    private var overrideWebDir: URL!
     private var panel: FloatingPanel!
     private var webView: DraggableWebView!
     private var statusItem: NSStatusItem!
@@ -366,11 +429,22 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var transportLabel = "连接中"
     private var footerStats = ""
     private var currentURLString = ""
+    private var currentTheme = Prefs.savedTheme
+    private var availableThemes: [(id: String, name: String)] = [
+        ("minimal", "极简小点"),
+        ("calico", "像素三花猫"),
+    ]
+    private var pendingUpdate: UpdateManifest?
+    private var isUpdating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        overrideWebDir = appSupport.appendingPathComponent("Dot/web", isDirectory: true)
+
         if let webDir = Bundle.main.resourceURL?.appendingPathComponent("web"),
            FileManager.default.fileExists(atPath: webDir.path) {
-            let server = EmbeddedHTTPServer(webRootURL: webDir)
+            bundleWebDir = webDir
+            let server = EmbeddedHTTPServer(bundleWebURL: webDir, overrideWebURL: overrideWebDir)
             if server.start() {
                 localServer = server
             }
@@ -380,6 +454,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         setupFloatingPanel()
         registerGlobalHotKey()
         observeReopenNotification()
+        scheduleUpdateChecks()
 
         if let cliURL = parseCLIURL() {
             currentURLString = cliURL
@@ -484,6 +559,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         let online = partnerOnline
         let unread = hasUnread
         let visible = isWidgetVisible
+        let hasUpdate = pendingUpdate != nil
 
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             // Outer minimalist ring (adapts to Light/Dark menu bar via labelColor)
@@ -501,6 +577,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                 : NSColor.labelColor.withAlphaComponent(0.32)
             centerColor.setFill()
             NSBezierPath(ovalIn: centerDot).fill()
+
+            // Warm yellow update dot on top-left
+            if hasUpdate {
+                let yellowDot = NSRect(x: 1.6, y: 11.8, width: 4.4, height: 4.4)
+                NSColor(calibratedRed: 0.92, green: 0.70, blue: 0.22, alpha: 1.0).setFill()
+                NSBezierPath(ovalIn: yellowDot).fill()
+            }
 
             // Coral-red unread indicator dot on top-right
             if unread {
@@ -554,7 +637,28 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             menu.addItem(unreadNote)
         }
 
+        if let update = pendingUpdate {
+            let upTitle = isUpdating ? "正在升级到 v\(update.version)…" : "⬆ 发现新版本 v\(update.version)（点击升级）"
+            let upItem = NSMenuItem(title: upTitle, action: #selector(performHotUpdate), keyEquivalent: "")
+            upItem.target = self
+            upItem.isEnabled = !isUpdating
+            menu.addItem(upItem)
+        }
+
         menu.addItem(.separator())
+
+        // Theme submenu
+        let themeMenuItem = NSMenuItem(title: "主题", action: nil, keyEquivalent: "")
+        let themeSubmenu = NSMenu(title: "主题")
+        for t in availableThemes {
+            let item = NSMenuItem(title: t.name, action: #selector(selectThemeMenuItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = t.id
+            item.state = (t.id == currentTheme) ? .on : .off
+            themeSubmenu.addItem(item)
+        }
+        themeMenuItem.submenu = themeSubmenu
+        menu.addItem(themeMenuItem)
 
         let toggleTitle = isWidgetVisible ? "隐藏浮窗（⌃⌥D 呼出/隐藏）" : "显示浮窗（⌃⌥D 呼出/隐藏）"
         let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(toggleWidgetVisibility), keyEquivalent: "")
@@ -564,6 +668,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         let urlItem = NSMenuItem(title: "设置专属链接…", action: #selector(openURLSettings), keyEquivalent: "")
         urlItem.target = self
         menu.addItem(urlItem)
+
+        let localVer = localServer?.activeVersion ?? "1.1.0"
+        let checkTitle = isUpdating ? "正在升级…" : "检查更新（v\(localVer)）"
+        let checkItem = NSMenuItem(title: checkTitle, action: #selector(manualCheckForUpdates), keyEquivalent: "")
+        checkItem.target = self
+        checkItem.isEnabled = !isUpdating
+        menu.addItem(checkItem)
 
         let reloadItem = NSMenuItem(title: "重新加载", action: #selector(reloadWidget), keyEquivalent: "")
         reloadItem.target = self
@@ -613,8 +724,12 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
         let config = WKWebViewConfiguration()
         let userContent = WKUserContentController()
+        let escapedTheme = currentTheme.replacingOccurrences(of: "\"", with: "")
         let injectFlag = WKUserScript(
-            source: "window.__DOT_NATIVE_WIDGET__ = true;",
+            source: """
+            window.__DOT_NATIVE_WIDGET__ = true;
+            window.__DOT_INITIAL_THEME__ = "\(escapedTheme)";
+            """,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         )
@@ -683,8 +798,228 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         isConnected = (body["connected"] as? Bool) ?? false
         transportLabel = (body["transport"] as? String) ?? "连接中"
         footerStats = (body["stats"] as? String) ?? ""
+
+        if let t = body["theme"] as? String, !t.isEmpty {
+            currentTheme = t
+            Prefs.savedTheme = t
+        }
+        if let rawThemes = body["themes"] as? [[String: Any]] {
+            let parsed = rawThemes.compactMap { dict -> (String, String)? in
+                guard let id = dict["id"] as? String, let name = dict["name"] as? String else { return nil }
+                return (id, name)
+            }
+            if !parsed.isEmpty {
+                availableThemes = parsed
+            }
+        }
         updateStatusBarIcon()
         webView.syncHoverWithLiveCursor()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        syncUpdateIndicatorToWeb()
+    }
+
+    // MARK: - Hot Update Engine (GitHub Pages version.json)
+
+    private func scheduleUpdateChecks() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+            self?.checkForUpdates(manual: false)
+        }
+        updateCheckTimer = Timer.scheduledTimer(withTimeInterval: 7200, repeats: true) { [weak self] _ in
+            self?.checkForUpdates(manual: false)
+        }
+    }
+
+    private func syncUpdateIndicatorToWeb() {
+        updateStatusBarIcon()
+        if let up = pendingUpdate {
+            let ver = up.version.replacingOccurrences(of: "\"", with: "")
+            webView?.evaluateJavaScript("window.dotSetUpdateAvailable?.(true, \"\(ver)\");", completionHandler: nil)
+        } else {
+            webView?.evaluateJavaScript("window.dotSetUpdateAvailable?.(false, \"\");", completionHandler: nil)
+        }
+    }
+
+    @objc private func manualCheckForUpdates() {
+        checkForUpdates(manual: true)
+    }
+
+    private func checkForUpdates(manual: Bool) {
+        let ts = Int(Date().timeIntervalSince1970)
+        guard let url = URL(string: "\(Prefs.updateBaseURL)/version.json?t=\(ts)") else { return }
+
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+        URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
+            guard let self else { return }
+            let httpStatus = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard error == nil, httpStatus == 200, let data,
+                  let remote = try? JSONDecoder().decode(UpdateManifest.self, from: data) else {
+                if manual {
+                    DispatchQueue.main.async {
+                        self.showInfoAlert(
+                            title: "暂时无法获取更新",
+                            message: "请确认网络畅通且 GitHub Pages 已开启（当前版本 v\(self.localServer?.activeVersion ?? "1.1.0")）。"
+                        )
+                    }
+                }
+                return
+            }
+
+            let localVer = self.localServer?.activeVersion ?? "1.1.0"
+            let hasNewer = compareSemVer(remote.version, localVer) > 0
+
+            DispatchQueue.main.async {
+                if hasNewer {
+                    self.pendingUpdate = remote
+                    self.syncUpdateIndicatorToWeb()
+                    if manual {
+                        self.promptAndApplyUpdate(remote)
+                    }
+                } else {
+                    self.pendingUpdate = nil
+                    self.syncUpdateIndicatorToWeb()
+                    if manual {
+                        self.showInfoAlert(
+                            title: "已是最新版本",
+                            message: "当前版本 v\(localVer) 已是最新。"
+                        )
+                    }
+                }
+            }
+        }.resume()
+    }
+
+    private func promptAndApplyUpdate(_ manifest: UpdateManifest) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "发现新版本 v\(manifest.version)"
+        alert.informativeText = manifest.notes ?? "包含新皮肤或体验优化，点击立即热升级（无需重装）。"
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "立即升级")
+        alert.addButton(withTitle: "稍后再说")
+        if alert.runModal() == .alertFirstButtonReturn {
+            performHotUpdate()
+        }
+    }
+
+    @objc private func performHotUpdate() {
+        guard let manifest = pendingUpdate, !isUpdating else { return }
+        isUpdating = true
+
+        let filesToFetch = manifest.files.isEmpty
+            ? ["index.html", "styles.css", "app.js", "themes.js"]
+            : manifest.files
+        let ts = Int(Date().timeIntervalSince1970)
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let fm = FileManager.default
+            let stagingDir = self.overrideWebDir.deletingLastPathComponent().appendingPathComponent("web_staging_\(ts)", isDirectory: true)
+
+            do {
+                try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+
+                // Copy baseline bundled assets (e.g., mqtt.min.js) first
+                if let bundleDir = self.bundleWebDir,
+                   let baseItems = try? fm.contentsOfDirectory(atPath: bundleDir.path) {
+                    for name in baseItems {
+                        let src = bundleDir.appendingPathComponent(name)
+                        let dst = stagingDir.appendingPathComponent(name)
+                        try? fm.copyItem(at: src, to: dst)
+                    }
+                }
+
+                // Download updated files synchronously on background queue
+                let group = DispatchGroup()
+                var downloadError: String?
+                let lock = NSLock()
+
+                for file in filesToFetch {
+                    let safeName = (file as NSString).lastPathComponent
+                    guard let fileURL = URL(string: "\(Prefs.updateBaseURL)/\(safeName)?t=\(ts)") else { continue }
+                    group.enter()
+                    var req = URLRequest(url: fileURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+                    req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                    URLSession.shared.dataTask(with: req) { data, resp, err in
+                        defer { group.leave() }
+                        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                        guard err == nil, code == 200, let data, !data.isEmpty else {
+                            lock.lock()
+                            downloadError = "下载 \(safeName) 失败 (HTTP \(code))"
+                            lock.unlock()
+                            return
+                        }
+                        do {
+                            try data.write(to: stagingDir.appendingPathComponent(safeName))
+                        } catch {
+                            lock.lock()
+                            downloadError = "写入 \(safeName) 失败"
+                            lock.unlock()
+                        }
+                    }.resume()
+                }
+
+                group.wait()
+
+                if let errMsg = downloadError {
+                    try? fm.removeItem(at: stagingDir)
+                    DispatchQueue.main.async {
+                        self.isUpdating = false
+                        self.showInfoAlert(title: "升级失败", message: "\(errMsg)，请稍后重试。")
+                    }
+                    return
+                }
+
+                // Write new version.json into staging
+                let manifestData = try JSONEncoder().encode(manifest)
+                try manifestData.write(to: stagingDir.appendingPathComponent("version.json"))
+
+                // Atomically replace overrideWebDir
+                if fm.fileExists(atPath: self.overrideWebDir.path) {
+                    try fm.removeItem(at: self.overrideWebDir)
+                }
+                try fm.moveItem(at: stagingDir, to: self.overrideWebDir)
+
+                DispatchQueue.main.async {
+                    self.isUpdating = false
+                    self.pendingUpdate = nil
+                    self.localServer?.refreshActiveSource()
+                    self.syncUpdateIndicatorToWeb()
+                    self.reloadWidget()
+                    self.showInfoAlert(
+                        title: "已升级到 v\(manifest.version)",
+                        message: manifest.notes ?? "新版本已生效！"
+                    )
+                }
+            } catch {
+                try? fm.removeItem(at: stagingDir)
+                DispatchQueue.main.async {
+                    self.isUpdating = false
+                    self.showInfoAlert(title: "升级失败", message: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func showInfoAlert(title: String, message: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "好的")
+        alert.runModal()
+    }
+
+    @objc private func selectThemeMenuItem(_ sender: NSMenuItem) {
+        guard let themeId = sender.representedObject as? String else { return }
+        currentTheme = themeId
+        Prefs.savedTheme = themeId
+        let safeId = themeId.replacingOccurrences(of: "\"", with: "")
+        webView.evaluateJavaScript("window.dotSetTheme?.(\"\(safeId)\");", completionHandler: nil)
     }
 
     // MARK: - Actions

@@ -9,6 +9,8 @@
   --border-strong: rgba(34, 33, 30, 0.12);
   --red: #e55b5b;
   --red-glow: rgba(229, 91, 91, 0.26);
+  --amber: #eab238;
+  --amber-glow: rgba(234, 178, 56, 0.36);
   --resonance: rgba(233, 138, 108, 0.34);
   --online: #4caf6a;
   --offline: #d4d1c9;
@@ -261,6 +263,39 @@ body {
   border-color: rgba(229, 91, 91, 0.18);
 }
 
+/* Yellow dot on top-left when a new hot-update is ready */
+.update-dot {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 7px var(--amber-glow);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.lamp-widget[data-update="true"] .update-dot {
+  opacity: 1;
+  transform: scale(1);
+  animation: update-breathe 3s ease-in-out infinite;
+}
+
+@keyframes update-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--surface), 0 0 5px rgba(234, 178, 56, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--surface), 0 0 11px rgba(234, 178, 56, 0.6);
+  }
+}
+
 .pip-trigger {
   position: absolute;
   top: 6px;
@@ -427,10 +462,45 @@ body.is-native-widget .lamp-widget[data-unread="true"] .miss-btn.is-native-hover
   transform: scale(0.55);
 }
 
+/* Pixel Calico Cat Canvas (shown only in calico theme) */
+.cat-canvas {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
+}
+
+.lamp-widget[data-theme="calico"] .core-dot {
+  display: none;
+}
+
+.lamp-widget[data-theme="calico"] .cat-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="calico"] .miss-btn {
+  background: #fdfbf7;
+  border-color: rgba(60, 54, 51, 0.08);
+}
+
+body:not(.is-native-widget) .lamp-widget[data-theme="calico"][data-unread="true"] .miss-btn:hover .cat-canvas,
+body:not(.is-native-widget) .lamp-widget[data-theme="calico"][data-unread="true"] .miss-btn:focus-visible .cat-canvas,
+body.is-native-widget .lamp-widget[data-theme="calico"][data-unread="true"] .miss-btn.is-native-hover .cat-canvas {
+  opacity: 0.16;
+  filter: blur(0.6px);
+  transform: scale(0.94);
+}
+
 /* Label ONLY appears on hover when unread red dot is present */
 .btn-label {
+  position: relative;
+  z-index: 2;
   font-size: 11px;
-  font-weight: 450;
+  font-weight: 500;
   letter-spacing: 0.08em;
   text-indent: 0.08em;
   white-space: nowrap;
@@ -448,26 +518,60 @@ body.is-native-widget .lamp-widget[data-unread="true"] .miss-btn.is-native-hover
   transform: translateY(0);
 }
 
-/* Refined Red Dot for Unread Message */
+/* Refined Red Dot (unread=1) & Count Badge (unread>=2) */
 .unread-dot {
   position: absolute;
   top: 3px;
   right: 3px;
-  width: 9px;
+  min-width: 9px;
   height: 9px;
-  border-radius: 50%;
+  padding: 0;
+  border-radius: 999px;
   background: var(--red);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   box-shadow: 0 0 0 2px var(--orb-bg), 0 0 8px var(--red-glow);
   opacity: 0;
   transform: scale(0.4);
-  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: opacity 0.26s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), min-width 0.22s ease, height 0.22s ease, padding 0.22s ease, top 0.22s ease, right 0.22s ease;
   pointer-events: none;
+  z-index: 4;
+}
+
+.unread-dot.has-count {
+  top: -1px;
+  right: -1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
 }
 
 .lamp-widget[data-unread="true"] .unread-dot {
   opacity: 1;
   transform: scale(1);
   animation: unread-breathe 2.6s ease-in-out infinite;
+}
+
+.lamp-widget[data-unread="true"] .unread-dot.is-bumping {
+  animation: badge-bump 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes badge-bump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 @keyframes unread-breathe {
@@ -721,11 +825,32 @@ body.is-native-widget .ripple {
   height: 56px;
 }
 
+body.is-native-widget .cat-canvas {
+  width: 44px;
+  height: 44px;
+}
+
 body.is-native-widget .unread-dot {
   top: 2px;
   right: 2px;
-  width: 9px;
+  min-width: 9px;
   height: 9px;
+}
+
+body.is-native-widget .unread-dot.has-count {
+  top: -2px;
+  right: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3.5px;
+  font-size: 8.5px;
+}
+
+body.is-native-widget .update-dot {
+  top: 6px;
+  left: 6px;
+  width: 6.5px;
+  height: 6.5px;
 }
 
 body.is-native-widget .btn-label {

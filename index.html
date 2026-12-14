@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="./styles.css" />
   <!-- Locally bundled MQTT.js (zero external CDN dependency) -->
   <script src="./mqtt.min.js" defer></script>
+  <script src="./themes.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -53,7 +54,10 @@
     <section id="app-view" class="app-stage hidden" aria-label="极简互动">
       <div id="widget-host" class="widget-host">
         <!-- This entire #lamp-widget moves into Document Picture-in-Picture when pinned -->
-        <div id="lamp-widget" class="lamp-widget" data-unread="false" data-online="false" data-connected="false">
+        <div id="lamp-widget" class="lamp-widget" data-theme="minimal" data-unread="false" data-update="false" data-online="false" data-connected="false">
+          <!-- Yellow update available dot (top-left) -->
+          <span class="update-dot" id="update-dot" title="发现新版本，右键菜单可升级" aria-hidden="true"></span>
+
           <!-- Hover-only all-time total count above the button -->
           <span class="top-stat" id="top-stat"></span>
 
@@ -71,7 +75,7 @@
             </svg>
           </button>
 
-          <!-- Centerpiece: one minimalist button with presence dot in center -->
+          <!-- Centerpiece: one minimalist button (or pixel calico cat in calico theme) -->
           <div class="orb-stage">
             <div class="ripple-layer" id="ripple-layer" aria-hidden="true"></div>
             <button
@@ -80,16 +84,18 @@
               type="button"
               aria-label="想你了"
             >
-              <!-- Partner online/offline dot in the very center; fades out on hover -->
+              <!-- Partner online/offline dot in the very center (minimal theme) -->
               <span class="core-dot" id="core-dot" aria-hidden="true"></span>
-              <!-- Hover-only label -->
+              <!-- Pixel Calico Cat canvas (calico theme) -->
+              <canvas class="cat-canvas" id="cat-canvas" aria-hidden="true"></canvas>
+              <!-- Hover-only label when unread -->
               <span class="btn-label" id="btn-label">想你了</span>
-              <!-- Red unread indicator dot when partner clicked -->
+              <!-- Red unread indicator dot (morphs into 2, 3... count badge on multiple presses) -->
               <span class="unread-dot" id="unread-dot" aria-hidden="true"></span>
             </button>
           </div>
 
-          <!-- Discreet status whisper: only visible on hover or brief feedback -->
+          <!-- Discreet status whisper: only visible on hover -->
           <span class="whisper-text" id="whisper-text"></span>
         </div>
       </div>
@@ -102,6 +108,8 @@
 
       <!-- Ultra-low-key page footer outside widget (does NOT move into PiP) -->
       <footer class="page-footer">
+        <button id="toggle-theme-btn" class="btn-text" type="button">切换皮肤</button>
+        <span class="sep">·</span>
         <button id="copy-partner-btn" class="btn-text" type="button">复制对方链接</button>
         <span class="sep">·</span>
         <button id="open-partner-btn" class="btn-text" type="button">双窗自测</button>
