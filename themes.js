@@ -1861,30 +1861,31 @@
   window.createAuraParticleRenderer = (canvas) => new AuraParticleRenderer(canvas);
 
   // =========================================================================
-  // Theme: rainbow (Translucent Full Circular Rainbow at Rest -> Vivid Solid Circular Rainbow on Unread)
+  // Theme: rainbow (Upper Sky Rainbow + Lower Shimmering Lake Reflection)
+  // Translucent colorful watercolor at rest -> Vivid solid + gentle lake ripples on unread
   // =========================================================================
 
-  // Curated 6-band concentric circular rainbow (outer -> inner), always colorful
   const RAINBOW_CIRCLES = [
-    '#f16e6e', // coral red
-    '#f6a454', // warm tangerine
-    '#f6d55c', // buttercup yellow
-    '#72c68e', // fresh green
-    '#6caef0', // clear sky blue
-    '#a788eb', // soft lavender
+    '#f16b6b', // coral red
+    '#f6a250', // warm tangerine
+    '#f6d458', // buttercup yellow
+    '#6cc48c', // meadow green
+    '#68aef0', // clear sky blue
+    '#a585ea', // soft lavender
   ];
 
   class RainbowRenderer {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
-      // 140x140 logical px rendered at 56x56 / 62x62 CSS px (fills the entire round button cleanly)
+      // 140x140 logical px rendered at 62x62 / 56x56 CSS px (fills the round button as a miniature landscape orb)
       this.canvas.width = 140;
       this.canvas.height = 140;
 
       this.active = false;
       this.unread = false;
-      this.solidProgress = 0; // 0 = translucent pastel rainbow, 1 = vivid solid rainbow
+      this.solidProgress = 0; // 0 = translucent pastel, 1 = vivid solid
+      this.wavePhase = 0;
       this.flashUntil = 0;
       this.flashStart = 0;
       this.rafId = null;
@@ -1900,6 +1901,7 @@
         if (!wasActive) {
           this.solidProgress = this.unread ? 1 : 0;
           this.draw(performance.now());
+          if (this.unread) this.ensureAnimating();
         } else {
           this.ensureAnimating();
         }
@@ -1912,7 +1914,7 @@
       if (!this.active) return;
       const now = performance.now();
       this.flashStart = now;
-      this.flashUntil = now + 680;
+      this.flashUntil = now + 720;
       this.ensureAnimating();
     }
 
@@ -1929,15 +1931,19 @@
 
         const isFlashing = now < this.flashUntil;
         const target = this.unread || isFlashing ? 1 : 0;
-        const speed = target > this.solidProgress ? 5.0 : 3.2;
+        const speed = target > this.solidProgress ? 4.8 : 3.0;
         this.solidProgress += (target - this.solidProgress) * Math.min(1, dt * speed);
         if (Math.abs(target - this.solidProgress) < 0.005) {
           this.solidProgress = target;
         }
 
+        if (this.unread || isFlashing || this.solidProgress > 0.02) {
+          this.wavePhase += dt * 2.4;
+        }
+
         this.draw(now);
 
-        if (isFlashing || Math.abs(target - this.solidProgress) >= 0.005) {
+        if (this.unread || isFlashing || Math.abs(target - this.solidProgress) >= 0.005) {
           this.rafId = requestAnimationFrame(loop);
         } else {
           this.rafId = null;
@@ -1961,63 +1967,153 @@
       const p = clamp01(this.solidProgress);
       let popScale = 1;
       if (now < this.flashUntil) {
-        const ft = clamp01((now - this.flashStart) / 680);
-        popScale = 1 + Math.sin(ft * Math.PI) * 0.06;
+        const ft = clamp01((now - this.flashStart) / 720);
+        popScale = 1 + Math.sin(ft * Math.PI) * 0.055;
       }
 
       const cx = 70;
       const cy = 70;
       const outerR = 64;
-      const bandW = 8.4;
+      const horizonY = 4; // relative to center (slightly below geometric center so upper rainbow feels generous)
+      const rbOuter = 49;
+      const bandW = 5.2;
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(popScale, popScale);
 
-      // Soft ivory base beneath translucent rainbow so idle state looks like frosted rainbow glass
-      ctx.beginPath();
-      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
-      ctx.fillStyle = '#fffdf9';
-      ctx.fill();
-
-      // Concentric full circular rainbow bands (translucent ~0.34 at rest -> solid 1.0 when unread)
-      ctx.save();
-      ctx.globalAlpha = 0.34 + p * 0.66;
-      for (let i = 0; i < RAINBOW_CIRCLES.length; i++) {
-        const r = outerR - i * bandW;
-        if (r <= 0) break;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fillStyle = RAINBOW_CIRCLES[i];
-        ctx.fill();
-      }
-
-      // Soft warm cream core in the very center to frame the tiny online dot cleanly
-      ctx.beginPath();
-      ctx.arc(0, 0, outerR - RAINBOW_CIRCLES.length * bandW + 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#fffdf9';
-      ctx.fill();
-      ctx.restore();
-
-      // Subtle glossy glass-marble sheen on top-left
+      // Clip entire landscape scene inside the circular button
       ctx.save();
       ctx.beginPath();
       ctx.arc(0, 0, outerR, 0, Math.PI * 2);
       ctx.clip();
-      const gloss = ctx.createRadialGradient(-22, -24, 4, 0, 0, outerR * 1.05);
-      gloss.addColorStop(0, `rgba(255, 255, 255, ${(0.42 - p * 0.14).toFixed(3)})`);
+
+      // ---- 1. Upper Half: Soft Sky Backdrop ----
+      const skyGrad = ctx.createLinearGradient(0, -outerR, 0, horizonY);
+      skyGrad.addColorStop(0, p > 0.5 ? '#eef6fc' : '#f7f9fb');
+      skyGrad.addColorStop(1, '#fffaf2');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(-outerR, -outerR, outerR * 2, outerR + horizonY);
+
+      // ---- 2. Lower Half: Calm Lake Water Backdrop ----
+      const lakeGrad = ctx.createLinearGradient(0, horizonY, 0, outerR);
+      lakeGrad.addColorStop(0, `rgba(210, 232, 247, ${(0.42 + p * 0.36).toFixed(3)})`);
+      lakeGrad.addColorStop(0.55, `rgba(182, 214, 238, ${(0.46 + p * 0.38).toFixed(3)})`);
+      lakeGrad.addColorStop(1, `rgba(156, 196, 226, ${(0.5 + p * 0.4).toFixed(3)})`);
+      ctx.fillStyle = '#f6f8fa';
+      ctx.fillRect(-outerR, horizonY, outerR * 2, outerR - horizonY);
+      ctx.fillStyle = lakeGrad;
+      ctx.fillRect(-outerR, horizonY, outerR * 2, outerR - horizonY);
+
+      // ---- 3. Upper Half: Crisp Semicircular Rainbow (translucent 0.36 -> solid 1.0) ----
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-outerR, -outerR, outerR * 2, outerR + horizonY);
+      ctx.clip();
+
+      ctx.globalAlpha = 0.36 + p * 0.64;
+      ctx.lineCap = 'butt';
+      for (let i = 0; i < RAINBOW_CIRCLES.length; i++) {
+        const r = rbOuter - i * bandW;
+        ctx.beginPath();
+        ctx.arc(0, horizonY, r, Math.PI, 0, false);
+        ctx.strokeStyle = RAINBOW_CIRCLES[i];
+        ctx.lineWidth = bandW + 0.6;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // ---- 4. Lower Half: Mirrored Lake Reflection Rainbow with Horizontal Water Ripples ----
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-outerR, horizonY, outerR * 2, outerR - horizonY);
+      ctx.clip();
+
+      const stripH = 3.6;
+      const stripCount = 15;
+      for (let s = 0; s < stripCount; s++) {
+        const sy = horizonY + s * stripH;
+        const depthT = s / stripCount;
+        // Gentle horizontal ripple distortion increasing with water depth
+        const rippleAmp = (0.9 + depthT * 2.4) * (0.55 + p * 0.45);
+        const dx = Math.sin(s * 0.9 + this.wavePhase) * rippleAmp;
+        // Softer watery reflection opacity fading slightly with depth
+        const baseAlpha = (0.30 + p * 0.56) * (1 - depthT * 0.42);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-outerR, sy, outerR * 2, stripH + 0.4);
+        ctx.clip();
+        ctx.translate(dx, 0);
+        ctx.globalAlpha = baseAlpha;
+        // Vertically compress reflection slightly (0.86) for natural lake perspective
+        ctx.translate(0, horizonY);
+        ctx.scale(1, 0.88);
+        ctx.translate(0, -horizonY);
+
+        for (let i = 0; i < RAINBOW_CIRCLES.length; i++) {
+          const r = rbOuter - i * bandW;
+          ctx.beginPath();
+          ctx.arc(0, horizonY, r, 0, Math.PI, false);
+          ctx.strokeStyle = RAINBOW_CIRCLES[i];
+          ctx.lineWidth = bandW + 0.6;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Soft translucent lake surface mist veil over the reflection
+      const veilGrad = ctx.createLinearGradient(0, horizonY, 0, outerR);
+      veilGrad.addColorStop(0, 'rgba(232, 245, 255, 0.24)');
+      veilGrad.addColorStop(1, 'rgba(186, 218, 242, 0.28)');
+      ctx.fillStyle = veilGrad;
+      ctx.fillRect(-outerR, horizonY, outerR * 2, outerR - horizonY);
+
+      // Delicate shimmering horizontal water glints
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.42 + p * 0.34).toFixed(3)})`;
+      ctx.lineCap = 'round';
+      const glints = [
+        { y: horizonY + 6, w: 30, shift: 1.0 },
+        { y: horizonY + 14, w: 22, shift: -1.4 },
+        { y: horizonY + 23, w: 26, shift: 0.8 },
+        { y: horizonY + 33, w: 16, shift: -0.9 },
+        { y: horizonY + 42, w: 12, shift: 1.2 },
+      ];
+      for (let g = 0; g < glints.length; g++) {
+        const gl = glints[g];
+        const gx = Math.sin(this.wavePhase * 0.85 + g * 1.7) * 5 * gl.shift;
+        ctx.lineWidth = g < 2 ? 1.5 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(gx - gl.w / 2, gl.y);
+        ctx.lineTo(gx + gl.w / 2, gl.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // ---- 5. Crisp Sunlit Water Horizon Line ----
+      ctx.beginPath();
+      ctx.moveTo(-outerR, horizonY);
+      ctx.lineTo(outerR, horizonY);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.68 + p * 0.28).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Subtle glass-globe top-left highlight
+      const gloss = ctx.createRadialGradient(-22, -26, 4, 0, 0, outerR * 1.05);
+      gloss.addColorStop(0, 'rgba(255, 255, 255, 0.32)');
       gloss.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
-      gloss.addColorStop(1, `rgba(40, 34, 28, ${(0.04 + p * 0.06).toFixed(3)})`);
+      gloss.addColorStop(1, 'rgba(30, 42, 54, 0.06)');
       ctx.fillStyle = gloss;
       ctx.fillRect(-outerR, -outerR, outerR * 2, outerR * 2);
-      ctx.restore();
+
+      ctx.restore(); // end circular clip
 
       // Crisp delicate outer rim
       ctx.beginPath();
       ctx.arc(0, 0, outerR, 0, Math.PI * 2);
       ctx.strokeStyle = p > 0.5
-        ? 'rgba(255, 255, 255, 0.72)'
-        : 'rgba(56, 53, 48, 0.09)';
+        ? 'rgba(255, 255, 255, 0.78)'
+        : 'rgba(56, 53, 48, 0.1)';
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
