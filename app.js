@@ -1,0 +1,912 @@
+(() => {
+  'use strict';
+
+  const BROKERS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
+  ];
+  const MQTT_BACKUP_CDN = 'https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js';
+  const TOPIC_PREFIX = 'jkcp/v1';
+
+  // ---------------- DOM References ----------------
+  const els = {
+    setupView: document.getElementById('setup-view'),
+    appView: document.getElementById('app-view'),
+    copyLinkA: document.getElementById('copy-link-a'),
+    openLinkA: document.getElementById('open-link-a'),
+    copyLinkB: document.getElementById('copy-link-b'),
+    openLinkB: document.getElementById('open-link-b'),
+    regenRoom: document.getElementById('regen-room'),
+    setupRoomPreview: document.getElementById('setup-room-preview'),
+
+    widgetHost: document.getElementById('widget-host'),
+    lampWidget: document.getElementById('lamp-widget'),
+    pipBtn: document.getElementById('pip-btn'),
+    rippleLayer: document.getElementById('ripple-layer'),
+    missBtn: document.getElementById('miss-btn'),
+    btnLabel: document.getElementById('btn-label'),
+    whisperText: document.getElementById('whisper-text'),
+
+    pipPlaceholder: document.getElementById('pip-placeholder'),
+    pipReturnBtn: document.getElementById('pip-return-btn'),
+    copyPartnerBtn: document.getElementById('copy-partner-btn'),
+    openPartnerBtn: document.getElementById('open-partner-btn'),
+    resetRoomBtn: document.getElementById('reset-room-btn'),
+    toast: document.getElementById('toast'),
+  };
+
+  // ---------------- Utilities ----------------
+  function todayStr(ts = Date.now()) {
+    const d = new Date(ts);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const isToday = todayStr(ts) === todayStr();
+    return isToday ? `${hh}:${mm}` : `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
+  }
+
+  function generateRoomCode(length = 24) {
+    const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    let out = '';
+    for (let i = 0; i < length; i++) {
+      out += alphabet[bytes[i] % alphabet.length];
+    }
+    return out;
+  }
+
+  function generateMsgId() {
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function buildRoleUrl(room, role) {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return `${base}#room=${encodeURIComponent(room)}&role=${encodeURIComponent(role)}`;
+  }
+
+  function parseRoute() {
+    const rawHash = window.location.hash.replace(/^#/, '');
+    const rawSearch = window.location.search.replace(/^\?/, '');
+    const params = new URLSearchParams(rawHash || rawSearch);
+    const room = (params.get('room') || '').trim();
+    const role = (params.get('role') || '').trim().toLowerCase();
+    if (room && (role === 'a' || role === 'b')) {
+      return { room, role, partner: role === 'a' ? 'b' : 'a' };
+    }
+    return null;
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      els.toast.classList.remove('visible');
+    }, 2000);
+  }
+
+  async function copyText(text, successMsg = '已复制链接') {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(successMsg);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(successMsg);
+    }
+  }
+
+  // ---------------- Dynamic Discreet Favicon & Title ----------------
+  function updateTabIndicator(hasUnread, partnerOnline = false) {
+    document.title = hasUnread ? '• Dot' : '· Dot';
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Minimalist light orb
+    ctx.beginPath();
+    ctx.arc(32, 32, 22, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#d8d5ce';
+    ctx.stroke();
+
+    // Center presence dot (sage green if partner online, soft gray otherwise)
+    ctx.beginPath();
+    ctx.arc(32, 32, 5, 0, Math.PI * 2);
+    ctx.fillStyle = partnerOnline ? '#68b47c' : '#c6c3bb';
+    ctx.fill();
+
+    // Red unread dot on top-right
+    if (hasUnread) {
+      ctx.beginPath();
+      ctx.arc(49, 16, 11, 0, Math.PI * 2);
+      ctx.fillStyle = '#f5f4f0';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(49, 16, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#e55b5b';
+      ctx.fill();
+    }
+
+    let link = document.querySelector("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = canvas.toDataURL('image/png');
+  }
+
+  // ---------------- Setup View ----------------
+  let pendingRoom = '';
+
+  function renderSetupLinks(room) {
+    pendingRoom = room;
+    const urlA = buildRoleUrl(room, 'a');
+    const urlB = buildRoleUrl(room, 'b');
+
+    els.openLinkA.href = urlA;
+    els.openLinkB.href = urlB;
+    els.setupRoomPreview.textContent = `room · ${room.slice(0, 6)}…`;
+
+    els.copyLinkA.onclick = () => copyText(urlA, '已复制你的专属链接');
+    els.copyLinkB.onclick = () => copyText(urlB, '已复制对方链接，发给 TA 即可');
+  }
+
+  function showSetupView() {
+    els.appView.classList.add('hidden');
+    els.setupView.classList.remove('hidden');
+    renderSetupLinks(generateRoomCode());
+    updateTabIndicator(false);
+  }
+
+  els.regenRoom.addEventListener('click', () => {
+    renderSetupLinks(generateRoomCode());
+    showToast('已生成新的专属密钥');
+  });
+
+  // ---------------- App State & Sync ----------------
+  let activeRoute = null;
+  let mqttClient = null;
+  let mqttClientId = '';
+  let partnerClientId = null;
+  let heartbeatTimer = null;
+  let bcChannel = null;
+  let pipWindow = null;
+  let suppressClickUntil = 0;
+  const seenMsgIds = new Set();
+  const liveReceivedTs = new Set();
+
+  // ---------------- Native macOS App Bridge ----------------
+  const isNativeWidget =
+    Boolean(window.__DOT_NATIVE_WIDGET__) ||
+    new URLSearchParams(window.location.search).get('mode') === 'widget' ||
+    new URLSearchParams(window.location.hash.replace(/^#/, '')).get('mode') === 'widget';
+
+  if (isNativeWidget) {
+    document.documentElement.classList.add('is-native-widget');
+    document.body.classList.add('is-native-widget');
+  }
+
+  window.dotNativeHover = (insideBtn, insideWidget = insideBtn) => {
+    els.missBtn.classList.toggle('is-native-hover', Boolean(insideBtn));
+    els.lampWidget.classList.toggle('is-widget-hover', Boolean(insideWidget));
+  };
+
+  window.dotSuppressNextClick = (ms = 260) => {
+    suppressClickUntil = Date.now() + ms;
+  };
+
+  window.dotBeforeQuit = () => {
+    if (activeRoute) {
+      publishPresence(false);
+    }
+  };
+
+  function notifyNativeHost() {
+    try {
+      const handler = window.webkit?.messageHandlers?.dotState;
+      if (!handler) return;
+      handler.postMessage({
+        unread: state.hasUnread,
+        online: state.connected && state.partnerOnline,
+        connected: state.connected,
+        stats: buildFooterStats(),
+      });
+    } catch {
+      // Running in regular browser
+    }
+  }
+
+  let state = {
+    connected: false,
+    transportLabel: '连接中',
+    partnerOnline: false,
+    myState: {
+      day: todayStr(),
+      sentToday: 0,
+      lastPingTs: 0,
+      lastSeenTs: 0,
+      pings: [],
+    },
+    partnerState: {
+      day: todayStr(),
+      sentToday: 0,
+      lastPingTs: 0,
+      lastSeenTs: 0,
+      pings: [],
+    },
+    hasUnread: false,
+    unreadCount: 0,
+    unreadLatestTs: 0,
+    unreadFromOffline: false,
+  };
+
+  function storageKey(room, role) {
+    return `jkcp_state_${room}_${role}`;
+  }
+
+  function loadLocalState(room, role) {
+    try {
+      const raw = localStorage.getItem(storageKey(room, role));
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const today = todayStr();
+      state.myState = {
+        day: today,
+        sentToday: parsed.day === today ? Number(parsed.sentToday || 0) : 0,
+        lastPingTs: Number(parsed.lastPingTs || 0),
+        lastSeenTs: Number(parsed.lastSeenTs || 0),
+        pings: Array.isArray(parsed.pings) ? parsed.pings.slice(-30) : [],
+      };
+    } catch {
+      // Ignore corrupted localStorage
+    }
+  }
+
+  function saveLocalState() {
+    if (!activeRoute) return;
+    try {
+      localStorage.setItem(storageKey(activeRoute.room, activeRoute.role), JSON.stringify(state.myState));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }
+
+  function normalizeRemoteState(raw) {
+    const today = todayStr();
+    const pings = Array.isArray(raw?.pings)
+      ? raw.pings.map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(-30)
+      : [];
+    const lastPingTs = Number(raw?.lastPingTs || 0);
+    if (lastPingTs > 0 && !pings.includes(lastPingTs)) {
+      pings.push(lastPingTs);
+    }
+    pings.sort((a, b) => a - b);
+    return {
+      day: raw?.day || today,
+      sentToday: raw?.day === today ? Number(raw?.sentToday || 0) : 0,
+      lastPingTs,
+      lastSeenTs: Number(raw?.lastSeenTs || 0),
+      pings: pings.slice(-30),
+    };
+  }
+
+  function totalTodayCount() {
+    const today = todayStr();
+    const mine = state.myState.day === today ? state.myState.sentToday : 0;
+    const theirs = state.partnerState.day === today ? state.partnerState.sentToday : 0;
+    return mine + theirs;
+  }
+
+  function buildFooterStats() {
+    const total = totalTodayCount();
+    const latest = Math.max(
+      state.myState.lastPingTs || 0,
+      state.partnerState.lastPingTs || 0,
+      state.unreadLatestTs || 0
+    );
+
+    if (latest > 0 && total > 0) {
+      return `${formatTime(latest)} · ${total}`;
+    }
+    if (latest > 0) {
+      return formatTime(latest);
+    }
+    return '';
+  }
+
+  function recomputeUnread() {
+    const lastSeen = state.myState.lastSeenTs || 0;
+    const unreadPings = state.partnerState.pings.filter((ts) => ts > lastSeen);
+
+    state.unreadCount = unreadPings.length;
+    state.hasUnread = unreadPings.length > 0;
+    state.unreadLatestTs = unreadPings.length ? unreadPings[unreadPings.length - 1] : 0;
+    state.unreadFromOffline = unreadPings.some((ts) => !liveReceivedTs.has(ts));
+
+    renderWidget();
+  }
+
+  function spawnRipple(variant = 'sent') {
+    const doc = els.lampWidget.ownerDocument || document;
+    const el = doc.createElement('span');
+    el.className = `ripple ${variant}`;
+    els.rippleLayer.appendChild(el);
+    setTimeout(() => el.remove(), 2000);
+
+    if (variant === 'resonance') {
+      setTimeout(() => {
+        const second = doc.createElement('span');
+        second.className = 'ripple resonance';
+        els.rippleLayer.appendChild(second);
+        setTimeout(() => second.remove(), 2000);
+      }, 240);
+    }
+  }
+
+  function renderWidget() {
+    els.lampWidget.dataset.unread = String(state.hasUnread);
+    els.lampWidget.dataset.connected = String(state.connected);
+    els.lampWidget.dataset.online = String(state.partnerOnline);
+
+    els.whisperText.textContent = buildFooterStats();
+    updateTabIndicator(state.hasUnread, state.connected && state.partnerOnline);
+    notifyNativeHost();
+  }
+
+  // ---------------- Messaging Layer (MQTT + BroadcastChannel deduped) ----------------
+  function topicsFor(room) {
+    return {
+      all: `${TOPIC_PREFIX}/${room}/#`,
+      ping: `${TOPIC_PREFIX}/${room}/ping`,
+      probe: `${TOPIC_PREFIX}/${room}/probe`,
+      myState: `${TOPIC_PREFIX}/${room}/state/${activeRoute.role}`,
+      partnerState: `${TOPIC_PREFIX}/${room}/state/${activeRoute.partner}`,
+      myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
+      partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
+    };
+  }
+
+  function publishMyState() {
+    saveLocalState();
+    const payload = JSON.stringify(state.myState);
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myState, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'state', from: activeRoute.role, data: state.myState });
+    }
+  }
+
+  function publishPresence(online) {
+    const payload = JSON.stringify({ online, clientId: mqttClientId, ts: Date.now() });
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myPresence, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'presence', from: activeRoute.role, online, clientId: mqttClientId });
+    }
+  }
+
+  function publishProbe() {
+    if (!activeRoute) return;
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(
+        topicsFor(activeRoute.room).probe,
+        JSON.stringify({ from: activeRoute.role, clientId: mqttClientId, ts: Date.now() }),
+        { qos: 0, retain: false }
+      );
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'who-is-there', from: activeRoute.role, clientId: mqttClientId });
+    }
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    heartbeatTimer = setInterval(() => {
+      if (mqttClient && mqttClient.connected && activeRoute) {
+        publishPresence(true);
+      }
+    }, 25000);
+  }
+
+  function stopHeartbeat() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  function handleIncomingPing(msg) {
+    if (!msg || msg.from !== activeRoute.partner) return;
+    if (msg.id && seenMsgIds.has(msg.id)) return;
+    if (msg.id) {
+      seenMsgIds.add(msg.id);
+      if (seenMsgIds.size > 100) {
+        const first = seenMsgIds.values().next().value;
+        seenMsgIds.delete(first);
+      }
+    }
+
+    const ts = Number(msg.ts || Date.now());
+    liveReceivedTs.add(ts);
+    state.partnerOnline = true;
+    const today = todayStr(ts);
+    if (state.partnerState.day !== today) {
+      state.partnerState.day = today;
+      state.partnerState.sentToday = 0;
+    }
+    if (typeof msg.sentToday === 'number') {
+      state.partnerState.sentToday = Math.max(state.partnerState.sentToday, msg.sentToday);
+    } else {
+      state.partnerState.sentToday += 1;
+    }
+    state.partnerState.lastPingTs = Math.max(state.partnerState.lastPingTs, ts);
+    if (!state.partnerState.pings.includes(ts)) {
+      state.partnerState.pings.push(ts);
+      state.partnerState.pings = state.partnerState.pings.slice(-30);
+    }
+
+    recomputeUnread();
+    spawnRipple(msg.isReply ? 'resonance' : 'received');
+  }
+
+  function handleIncomingState(fromRole, rawData) {
+    const normalized = normalizeRemoteState(rawData);
+    if (fromRole === activeRoute.partner) {
+      // Merge partner pings without losing newer live events
+      const mergedPings = Array.from(new Set([...state.partnerState.pings, ...normalized.pings]))
+        .sort((a, b) => a - b)
+        .slice(-30);
+      const today = todayStr();
+      state.partnerState = {
+        day: today,
+        sentToday: Math.max(
+          state.partnerState.day === today ? state.partnerState.sentToday : 0,
+          normalized.day === today ? normalized.sentToday : 0
+        ),
+        lastPingTs: Math.max(state.partnerState.lastPingTs, normalized.lastPingTs),
+        lastSeenTs: Math.max(state.partnerState.lastSeenTs, normalized.lastSeenTs),
+        pings: mergedPings,
+      };
+      recomputeUnread();
+    } else if (fromRole === activeRoute.role) {
+      // Sync own state across tabs / reloads
+      const today = todayStr();
+      const mergedPings = Array.from(new Set([...state.myState.pings, ...normalized.pings]))
+        .sort((a, b) => a - b)
+        .slice(-30);
+      state.myState = {
+        day: today,
+        sentToday: Math.max(
+          state.myState.day === today ? state.myState.sentToday : 0,
+          normalized.day === today ? normalized.sentToday : 0
+        ),
+        lastPingTs: Math.max(state.myState.lastPingTs, normalized.lastPingTs),
+        lastSeenTs: Math.max(state.myState.lastSeenTs, normalized.lastSeenTs),
+        pings: mergedPings,
+      };
+      saveLocalState();
+      recomputeUnread();
+    }
+  }
+
+  function sendMissYou() {
+    const now = Date.now();
+    const today = todayStr(now);
+    const wasReplying = state.hasUnread;
+
+    if (state.myState.day !== today) {
+      state.myState.day = today;
+      state.myState.sentToday = 0;
+    }
+
+    state.myState.sentToday += 1;
+    state.myState.lastPingTs = now;
+    if (wasReplying) {
+      state.myState.lastSeenTs = Math.max(
+        state.myState.lastSeenTs || 0,
+        state.partnerState.lastPingTs || 0,
+        state.unreadLatestTs || 0
+      );
+    }
+    state.myState.pings.push(now);
+    state.myState.pings = state.myState.pings.slice(-30);
+
+    const pingPayload = {
+      id: generateMsgId(),
+      from: activeRoute.role,
+      ts: now,
+      day: today,
+      sentToday: state.myState.sentToday,
+      isReply: wasReplying,
+    };
+    seenMsgIds.add(pingPayload.id);
+
+    // Clear own red dot & text immediately (if replying) and send response in one click
+    recomputeUnread();
+    spawnRipple(wasReplying ? 'resonance' : 'sent');
+
+    // Publish real-time event + retained state for offline resilience
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).ping, JSON.stringify(pingPayload), {
+        qos: 1,
+        retain: false,
+      });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'ping', data: pingPayload });
+    }
+    publishMyState();
+  }
+
+  function ensureMqttLoaded() {
+    if (window.mqtt && typeof window.mqtt.connect === 'function') {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = MQTT_BACKUP_CDN;
+      script.async = true;
+      script.onload = () => resolve(Boolean(window.mqtt && window.mqtt.connect));
+      script.onerror = () => resolve(false);
+      document.head.appendChild(script);
+    });
+  }
+
+  function setupBroadcastChannel(room) {
+    if (bcChannel) {
+      bcChannel.close();
+      bcChannel = null;
+    }
+    if (!('BroadcastChannel' in window)) return;
+    bcChannel = new BroadcastChannel(`jkcp_local_${room}`);
+    bcChannel.onmessage = (event) => {
+      const msg = event.data;
+      if (!msg) return;
+      if (msg.type === 'ping') {
+        handleIncomingPing(msg.data);
+      } else if (msg.type === 'state') {
+        handleIncomingState(msg.from, msg.data);
+      } else if (msg.type === 'presence' && msg.from === activeRoute.partner) {
+        state.partnerOnline = Boolean(msg.online);
+        renderWidget();
+      } else if (msg.type === 'who-is-there' && msg.from === activeRoute.partner) {
+        state.partnerOnline = true;
+        renderWidget();
+        bcChannel.postMessage({ type: 'presence', from: activeRoute.role, online: true });
+        bcChannel.postMessage({ type: 'state', from: activeRoute.role, data: state.myState });
+      }
+    };
+    bcChannel.postMessage({ type: 'who-is-there', from: activeRoute.role });
+    bcChannel.postMessage({ type: 'presence', from: activeRoute.role, online: true });
+  }
+
+  function connectMqtt(brokerIndex = 0) {
+    if (!activeRoute) return;
+    const brokerUrl = BROKERS[brokerIndex];
+    const topics = topicsFor(activeRoute.room);
+
+    if (mqttClient) {
+      try {
+        mqttClient.end(true);
+      } catch {
+        // ignore
+      }
+      mqttClient = null;
+    }
+
+    state.connected = false;
+    state.transportLabel = brokerIndex === 0 ? '连接中' : '切换线路中';
+    renderWidget();
+
+    const clientId = `jkcp_${activeRoute.role}_${generateMsgId()}`;
+    mqttClientId = clientId;
+    let settled = false;
+
+    const fallbackTimer = setTimeout(() => {
+      if (!settled) {
+        if (brokerIndex + 1 < BROKERS.length) {
+          connectMqtt(brokerIndex + 1);
+        } else {
+          state.connected = true;
+          state.transportLabel = '本地同步';
+          renderWidget();
+        }
+      }
+    }, 6500);
+
+    try {
+      mqttClient = window.mqtt.connect(brokerUrl, {
+        clientId,
+        clean: true,
+        keepalive: 25,
+        reconnectPeriod: 4000,
+        connectTimeout: 6000,
+        will: {
+          topic: topics.myPresence,
+          payload: JSON.stringify({ online: false, clientId, ts: Date.now() }),
+          qos: 1,
+          retain: true,
+        },
+      });
+    } catch {
+      clearTimeout(fallbackTimer);
+      if (brokerIndex + 1 < BROKERS.length) {
+        connectMqtt(brokerIndex + 1);
+      } else {
+        state.transportLabel = '仅本地同步';
+        renderWidget();
+      }
+      return;
+    }
+
+    mqttClient.on('connect', () => {
+      settled = true;
+      clearTimeout(fallbackTimer);
+      state.connected = true;
+      state.transportLabel = '已连接';
+      renderWidget();
+
+      mqttClient.subscribe(topics.all, { qos: 1 }, () => {
+        publishPresence(true);
+        publishProbe();
+        startHeartbeat();
+        // Push local state if we already have local records
+        if (state.myState.lastPingTs > 0 || state.myState.lastSeenTs > 0) {
+          publishMyState();
+        }
+      });
+    });
+
+    mqttClient.on('message', (topic, messageBuf) => {
+      let data;
+      try {
+        data = JSON.parse(messageBuf.toString());
+      } catch {
+        return;
+      }
+
+      if (topic === topics.ping) {
+        handleIncomingPing(data);
+      } else if (topic === topics.probe) {
+        if (data?.from === activeRoute.partner) {
+          if (data.clientId) partnerClientId = data.clientId;
+          state.partnerOnline = true;
+          renderWidget();
+          publishPresence(true);
+        }
+      } else if (topic === topics.partnerState) {
+        handleIncomingState(activeRoute.partner, data);
+      } else if (topic === topics.myState) {
+        handleIncomingState(activeRoute.role, data);
+      } else if (topic === topics.partnerPresence) {
+        if (data?.online) {
+          if (data.clientId) partnerClientId = data.clientId;
+          state.partnerOnline = true;
+          renderWidget();
+        } else {
+          // Ignore stale LWT from an older killed/reloaded client session
+          if (!data?.clientId || !partnerClientId || data.clientId === partnerClientId) {
+            state.partnerOnline = false;
+            renderWidget();
+          }
+        }
+      }
+    });
+
+    mqttClient.on('offline', () => {
+      stopHeartbeat();
+      state.connected = false;
+      state.transportLabel = '重连中';
+      renderWidget();
+    });
+
+    mqttClient.on('error', () => {
+      if (!settled && brokerIndex + 1 < BROKERS.length) {
+        clearTimeout(fallbackTimer);
+        connectMqtt(brokerIndex + 1);
+      }
+    });
+  }
+
+  // ---------------- Document Picture-in-Picture (Always on Top) ----------------
+  function copyStylesToWindow(targetDoc) {
+    // 1) Copy loaded CSS rules inline for zero-FOUC rendering inside PiP
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        const rules = Array.from(sheet.cssRules).map((r) => r.cssText).join('\n');
+        const styleEl = targetDoc.createElement('style');
+        styleEl.textContent = rules;
+        targetDoc.head.appendChild(styleEl);
+      } catch {
+        if (sheet.href) {
+          const linkEl = targetDoc.createElement('link');
+          linkEl.rel = 'stylesheet';
+          linkEl.href = sheet.href;
+          targetDoc.head.appendChild(linkEl);
+        }
+      }
+    }
+  }
+
+  function returnWidgetFromPiP() {
+    if (els.lampWidget.parentElement !== els.widgetHost) {
+      els.widgetHost.appendChild(els.lampWidget);
+    }
+    els.pipPlaceholder.classList.add('hidden');
+    pipWindow = null;
+  }
+
+  async function openPiPWindow() {
+    if (!('documentPictureInPicture' in window)) {
+      showToast('请用 Chrome 或 Edge 打开以使用置顶小窗');
+      return;
+    }
+
+    if (pipWindow && !pipWindow.closed) {
+      pipWindow.focus();
+      return;
+    }
+
+    try {
+      pipWindow = await window.documentPictureInPicture.requestWindow({
+        width: 100,
+        height: 100,
+      });
+
+      pipWindow.document.title = '· Dot';
+      copyStylesToWindow(pipWindow.document);
+      pipWindow.document.body.classList.add('is-pip');
+      pipWindow.document.body.appendChild(els.lampWidget);
+      els.pipPlaceholder.classList.remove('hidden');
+
+      pipWindow.addEventListener('pagehide', () => {
+        returnWidgetFromPiP();
+      });
+    } catch (err) {
+      showToast('无法弹出置顶小窗，请重试');
+      console.error('PiP error:', err);
+    }
+  }
+
+  // ---------------- Event Bindings ----------------
+  els.missBtn.addEventListener('click', () => {
+    if (Date.now() < suppressClickUntil) return;
+    sendMissYou();
+  });
+
+  // Keyboard support (Space / Enter) when widget is focused
+  els.pipBtn.addEventListener('click', () => {
+    openPiPWindow();
+  });
+
+  els.pipReturnBtn.addEventListener('click', () => {
+    if (pipWindow && !pipWindow.closed) {
+      pipWindow.close();
+    } else {
+      returnWidgetFromPiP();
+    }
+  });
+
+  els.copyPartnerBtn.addEventListener('click', () => {
+    if (!activeRoute) return;
+    copyText(buildRoleUrl(activeRoute.room, activeRoute.partner), '已复制对方链接，发给 TA 即可');
+  });
+
+  els.openPartnerBtn.addEventListener('click', () => {
+    if (!activeRoute) return;
+    window.open(buildRoleUrl(activeRoute.room, activeRoute.partner), '_blank', 'noopener');
+  });
+
+  els.resetRoomBtn.addEventListener('click', () => {
+    if (pipWindow && !pipWindow.closed) pipWindow.close();
+    if (mqttClient) {
+      publishPresence(false);
+      mqttClient.end(true);
+      mqttClient = null;
+    }
+    window.location.hash = '';
+    if (window.location.search) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    showSetupView();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && activeRoute && mqttClient && mqttClient.connected) {
+      publishPresence(true);
+      publishProbe();
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    stopHeartbeat();
+    if (activeRoute) {
+      publishPresence(false);
+    }
+  });
+
+  window.addEventListener('hashchange', () => {
+    boot();
+  });
+
+  // ---------------- Boot ----------------
+  async function startApp(route) {
+    activeRoute = route;
+    els.setupView.classList.add('hidden');
+    els.appView.classList.remove('hidden');
+
+    // Reset runtime state for route
+    liveReceivedTs.clear();
+    partnerClientId = null;
+    stopHeartbeat();
+    state.connected = false;
+    state.partnerOnline = false;
+    state.hasUnread = false;
+    state.unreadCount = 0;
+    state.unreadLatestTs = 0;
+    state.unreadFromOffline = false;
+    state.partnerState = { day: todayStr(), sentToday: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
+    state.myState = { day: todayStr(), sentToday: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
+
+    loadLocalState(route.room, route.role);
+    setupBroadcastChannel(route.room);
+    renderWidget();
+
+    const loaded = await ensureMqttLoaded();
+    if (loaded) {
+      connectMqtt(0);
+    } else {
+      state.connected = true;
+      state.transportLabel = '本地模式';
+      renderWidget();
+    }
+  }
+
+  function boot() {
+    const route = parseRoute();
+    if (!route) {
+      activeRoute = null;
+      if (mqttClient) {
+        try {
+          mqttClient.end(true);
+        } catch {
+          // ignore
+        }
+        mqttClient = null;
+      }
+      showSetupView();
+      return;
+    }
+    startApp(route);
+  }
+
+  boot();
+})();

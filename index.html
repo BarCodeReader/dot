@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>· Dot</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- MQTT.js (primary + fallback loader handled in app.js if needed) -->
+  <script src="https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <!-- Setup View: shown only when URL has no room/role -->
+    <section id="setup-view" class="card setup-card hidden" aria-label="配对引导">
+      <div class="setup-header">
+        <div class="mini-orb" aria-hidden="true"></div>
+        <h1>建立你们的小灯</h1>
+        <p class="subtitle">生成两条专属链接，各存一条书签，打开即连上。</p>
+      </div>
+
+      <div class="link-group">
+        <div class="link-row">
+          <div class="link-meta">
+            <span class="link-label">你的专属链接</span>
+            <span class="link-hint">收藏为书签，平时自己打开</span>
+          </div>
+          <div class="link-actions">
+            <button id="copy-link-a" class="btn-subtle" type="button">复制</button>
+            <a id="open-link-a" class="btn-primary" href="#">打开</a>
+          </div>
+        </div>
+
+        <div class="link-row">
+          <div class="link-meta">
+            <span class="link-label">发给 TA 的链接</span>
+            <span class="link-hint">发给对方，对方收藏打开</span>
+          </div>
+          <div class="link-actions">
+            <button id="copy-link-b" class="btn-subtle" type="button">复制</button>
+            <a id="open-link-b" class="btn-subtle" href="#" target="_blank" rel="noopener">新窗口预览</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="setup-footer">
+        <button id="regen-room" class="btn-text" type="button">换一组新密钥</button>
+        <span class="room-code-hint" id="setup-room-preview"></span>
+      </div>
+    </section>
+
+    <!-- Main Lamp View: shown when room & role are present -->
+    <section id="app-view" class="app-stage hidden" aria-label="极简互动">
+      <div id="widget-host" class="widget-host">
+        <!-- This entire #lamp-widget moves into Document Picture-in-Picture when pinned -->
+        <div id="lamp-widget" class="lamp-widget" data-unread="false" data-online="false" data-connected="false">
+          <!-- Discreet top-right PiP trigger: only reveals on widget hover -->
+          <button
+            id="pip-btn"
+            class="icon-btn pip-trigger"
+            type="button"
+            title="弹出置顶小窗（切到飞书也在最上层）"
+            aria-label="弹出置顶小窗"
+          >
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.2" stroke="currentColor" stroke-width="1.4" />
+              <rect x="7.5" y="7.2" width="4.8" height="4.2" rx="1" fill="currentColor" />
+            </svg>
+          </button>
+
+          <!-- Centerpiece: one minimalist button with presence dot in center -->
+          <div class="orb-stage">
+            <div class="ripple-layer" id="ripple-layer" aria-hidden="true"></div>
+            <button
+              id="miss-btn"
+              class="miss-btn"
+              type="button"
+              aria-label="想你了"
+            >
+              <!-- Partner online/offline dot in the very center; fades out on hover -->
+              <span class="core-dot" id="core-dot" aria-hidden="true"></span>
+              <!-- Hover-only label -->
+              <span class="btn-label" id="btn-label">想你了</span>
+              <!-- Red unread indicator dot when partner clicked -->
+              <span class="unread-dot" id="unread-dot" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <!-- Discreet status whisper: only visible on hover or brief feedback -->
+          <span class="whisper-text" id="whisper-text"></span>
+        </div>
+      </div>
+
+      <!-- Shown in main tab while widget is popped out in PiP -->
+      <div id="pip-placeholder" class="pip-placeholder hidden">
+        <p>已置顶在小窗中</p>
+        <button id="pip-return-btn" class="btn-subtle" type="button">收回这里</button>
+      </div>
+
+      <!-- Ultra-low-key page footer outside widget (does NOT move into PiP) -->
+      <footer class="page-footer">
+        <button id="copy-partner-btn" class="btn-text" type="button">复制对方链接</button>
+        <span class="sep">·</span>
+        <button id="open-partner-btn" class="btn-text" type="button">双窗自测</button>
+        <span class="sep">·</span>
+        <button id="reset-room-btn" class="btn-text" type="button">重新配对</button>
+      </footer>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
