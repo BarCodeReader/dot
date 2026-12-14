@@ -22,9 +22,9 @@ echo "Compiling ${APP_NAME}..."
 BIN_ARM64="${TMP_BUILD}/${APP_NAME}_arm64"
 BIN_X86="${TMP_BUILD}/${APP_NAME}_x86_64"
 
-swiftc -O -target arm64-apple-macos12.0 "${SRC}" -framework AppKit -framework WebKit -o "${BIN_ARM64}"
+swiftc -O -target arm64-apple-macos12.0 "${SRC}" -framework AppKit -framework WebKit -framework Carbon -o "${BIN_ARM64}"
 
-if swiftc -O -target x86_64-apple-macos12.0 "${SRC}" -framework AppKit -framework WebKit -o "${BIN_X86}" 2>/dev/null; then
+if swiftc -O -target x86_64-apple-macos12.0 "${SRC}" -framework AppKit -framework WebKit -framework Carbon -o "${BIN_X86}" 2>/dev/null; then
   lipo -create "${BIN_ARM64}" "${BIN_X86}" -output "${MACOS_DIR}/${APP_NAME}"
   echo "Built Universal Binary (arm64 + x86_64)."
 else

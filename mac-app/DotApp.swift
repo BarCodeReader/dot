@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import WebKit
 
 // MARK: - Persistent Preferences
@@ -271,10 +272,27 @@ final class DraggableWebView: WKWebView {
     }
 }
 
+// MARK: - Global Hotkey (Control + Option + D)
+
+private var globalHotKeyCallback: (() -> Void)?
+
+private func hotKeyEventHandler(
+    _ nextHandler: EventHandlerCallRef?,
+    _ event: EventRef?,
+    _ userData: UnsafeMutableRawPointer?
+) -> OSStatus {
+    DispatchQueue.main.async {
+        globalHotKeyCallback?()
+    }
+    return noErr
+}
+
 // MARK: - App Delegate
 
 final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     private let widgetSize = NSSize(width: 96, height: 96)
+    private let showNotificationName = Notification.Name("com.jkcp.dot.showWidget")
+    private var hotKeyRef: EventHotKeyRef?
     private var panel: FloatingPanel!
     private var webView: DraggableWebView!
     private var statusItem: NSStatusItem!
@@ -290,6 +308,8 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         setupEditMainMenu()
         setupStatusItem()
         setupFloatingPanel()
+        registerGlobalHotKey()
+        observeReopenNotification()
 
         if let cliURL = parseCLIURL() {
             currentURLString = cliURL
@@ -298,13 +318,58 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             currentURLString = saved
             loadURL(saved)
         } else {
-            // First launch: prompt user to paste their link (prefilled with local preview for instant test)
+            // First launch: prompt user to paste their link (prefilled with default standalone URL)
             currentURLString = Prefs.defaultDemoURL
             loadURL(currentURLString)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 self?.promptForURL(isFirstRun: true)
             }
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showWidget()
+        return true
+    }
+
+    private func observeReopenNotification() {
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(handleExternalShowRequest),
+            name: showNotificationName,
+            object: nil
+        )
+    }
+
+    @objc private func handleExternalShowRequest() {
+        showWidget()
+    }
+
+    private func registerGlobalHotKey() {
+        globalHotKeyCallback = { [weak self] in
+            self?.toggleWidgetVisibility()
+        }
+        var eventType = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
+        InstallEventHandler(
+            GetApplicationEventTarget(),
+            hotKeyEventHandler,
+            1,
+            &eventType,
+            nil,
+            nil
+        )
+        let hotKeyID = EventHotKeyID(signature: OSType(0x444F5421), id: 1) // 'DOT!'
+        RegisterEventHotKey(
+            UInt32(kVK_ANSI_D),
+            UInt32(controlKey | optionKey),
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef
+        )
     }
 
     private func parseCLIURL() -> String? {
@@ -421,7 +486,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
         menu.addItem(.separator())
 
-        let toggleTitle = isWidgetVisible ? "隐藏浮窗（左键菜单栏图标）" : "显示浮窗（左键菜单栏图标）"
+        let toggleTitle = isWidgetVisible ? "隐藏浮窗（⌃⌥D 呼出/隐藏）" : "显示浮窗（⌃⌥D 呼出/隐藏）"
         let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(toggleWidgetVisibility), keyEquivalent: "")
         toggleItem.target = self
         menu.addItem(toggleItem)
@@ -568,8 +633,8 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         alert.informativeText = """
         请粘贴你们的专属链接（例如 dot://local/index.html#room=...&role=a 或 b）。
         • 按住浮窗任意位置可拖到屏幕角落
-        • 左键点击 Mac 顶部菜单栏小圆点可一键隐藏/显示浮窗
-        • 右键菜单栏图标或浮窗可随时更换链接或退出
+        • 按 Control + Option + D（⌃⌥D）随时一键隐藏/呼出浮窗
+        • 右键浮窗可随时更换链接或退出；隐藏后双击 Dot.app 也可重新呼出
         """
         alert.alertStyle = .informational
         alert.addButton(withTitle: "保存并连接")
@@ -624,6 +689,21 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 }
 
 // MARK: - Entry Point
+
+// Single-instance guard: re-opening Dot.app brings the hidden floating widget back
+if let bundleId = Bundle.main.bundleIdentifier {
+    let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+        .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
+    if !running.isEmpty {
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("com.jkcp.dot.showWidget"),
+            object: nil,
+            userInfo: nil,
+            deliverImmediately: true
+        )
+        exit(0)
+    }
+}
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
