@@ -601,6 +601,46 @@ body.is-native-widget .lamp-widget[data-theme="tennis"] .miss-btn.is-native-hove
   z-index: 3;
 }
 
+/* Rainbow Theme Canvas (Translucent Monochrome at Rest -> Vivid Solid Rainbow on Unread) */
+.rainbow-canvas {
+  position: absolute;
+  width: 50px;
+  height: 50px;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
+}
+
+.lamp-widget[data-theme="rainbow"] .rainbow-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="rainbow"] .core-dot {
+  top: auto;
+  bottom: 4px;
+  width: 4.5px;
+  height: 4.5px;
+  box-shadow: none;
+  opacity: 0.78;
+}
+
+.lamp-widget[data-theme="rainbow"] .miss-btn {
+  background: #fdfcf9;
+  border-color: rgba(56, 53, 48, 0.08);
+}
+
+.lamp-widget[data-theme="rainbow"][data-unread="true"] .miss-btn {
+  background: #fffdf8;
+}
+
+body:not(.is-native-widget) .lamp-widget[data-theme="rainbow"][data-unread="true"] .miss-btn:hover .rainbow-canvas,
+body:not(.is-native-widget) .lamp-widget[data-theme="rainbow"][data-unread="true"] .miss-btn:focus-visible .rainbow-canvas,
+body.is-native-widget .lamp-widget[data-theme="rainbow"][data-unread="true"] .miss-btn.is-native-hover .rainbow-canvas {
+  opacity: 0.16;
+  filter: blur(0.6px);
+  transform: scale(0.94);
+}
+
 /* Label ONLY appears on hover when unread red dot is present */
 .btn-label {
   position: relative;
@@ -914,6 +954,11 @@ body.is-native-widget .cat-canvas,
 body.is-native-widget .luck-canvas {
   width: 44px;
   height: 44px;
+}
+
+body.is-native-widget .rainbow-canvas {
+  width: 46px;
+  height: 46px;
 }
 
 body.is-native-widget .dj-canvas,

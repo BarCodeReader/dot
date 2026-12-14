@@ -8,6 +8,7 @@
     { id: 'luck', name: 'luck' },
     { id: 'dj', name: 'DJ 打碟' },
     { id: 'tennis', name: '网球' },
+    { id: 'rainbow', name: '彩虹' },
   ];
 
   // Crisp 20x20 pixel palette for Calico Cat
@@ -1858,4 +1859,201 @@
   }
 
   window.createAuraParticleRenderer = (canvas) => new AuraParticleRenderer(canvas);
+
+  // =========================================================================
+  // Theme: rainbow (Translucent Monochrome at Rest -> Vivid Solid Rainbow on Unread)
+  // =========================================================================
+
+  // Curated modern rainbow palette (outer -> inner) paired with refined silver-gray idle tones
+  const RAINBOW_BANDS = [
+    { mono: [148, 146, 141, 0.34], color: [240, 106, 106, 1.0] }, // warm coral red
+    { mono: [160, 158, 153, 0.30], color: [245, 162, 82, 1.0] },  // sunny tangerine
+    { mono: [172, 170, 165, 0.27], color: [245, 212, 86, 1.0] },  // buttercup yellow
+    { mono: [164, 162, 157, 0.24], color: [110, 196, 139, 1.0] }, // meadow green
+    { mono: [154, 152, 147, 0.21], color: [105, 169, 236, 1.0] }, // clear sky blue
+    { mono: [144, 142, 138, 0.18], color: [165, 132, 232, 1.0] }, // soft lavender
+  ];
+
+  function lerpRgba(a, b, t) {
+    const r = Math.round(a[0] + (b[0] - a[0]) * t);
+    const g = Math.round(a[1] + (b[1] - a[1]) * t);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+    const al = a[3] + (b[3] - a[3]) * t;
+    return `rgba(${r}, ${g}, ${bl}, ${al.toFixed(3)})`;
+  }
+
+  function drawCloudPuff(ctx, cx, cy, scale, colorProgress) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = lerpRgba([218, 215, 210, 0.55], [255, 255, 255, 0.98], colorProgress);
+    ctx.strokeStyle = lerpRgba([168, 165, 160, 0.28], [214, 206, 194, 0.52], colorProgress);
+    ctx.lineWidth = 1.6;
+
+    ctx.beginPath();
+    ctx.arc(-8, 1, 6.2, Math.PI * 0.5, Math.PI * 1.55);
+    ctx.arc(0, -3.2, 7.6, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.arc(8.2, 1, 6.0, Math.PI * 1.45, Math.PI * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  class RainbowRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      // 140x140 logical px rendered at 48x48 CSS px (crisp Retina)
+      this.canvas.width = 140;
+      this.canvas.height = 140;
+
+      this.active = false;
+      this.unread = false;
+      this.colorProgress = 0; // 0 = monochrome/translucent, 1 = vivid solid rainbow
+      this.flashUntil = 0;
+      this.flashStart = 0;
+      this.rafId = null;
+      this.lastFrameTs = 0;
+    }
+
+    setState({ active, unread }) {
+      const wasActive = this.active;
+      this.active = Boolean(active);
+      this.unread = Boolean(unread);
+
+      if (this.active) {
+        if (!wasActive) {
+          this.colorProgress = this.unread ? 1 : 0;
+          this.draw(performance.now());
+        } else {
+          this.ensureAnimating();
+        }
+      } else {
+        this.stopLoop();
+      }
+    }
+
+    triggerBloom() {
+      if (!this.active) return;
+      const now = performance.now();
+      this.flashStart = now;
+      this.flashUntil = now + 680;
+      this.ensureAnimating();
+    }
+
+    ensureAnimating() {
+      if (this.rafId) return;
+      this.lastFrameTs = performance.now();
+      const loop = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        const dt = Math.min(0.05, (now - this.lastFrameTs) / 1000);
+        this.lastFrameTs = now;
+
+        const isFlashing = now < this.flashUntil;
+        const target = this.unread || isFlashing ? 1 : 0;
+        const speed = target > this.colorProgress ? 4.8 : 3.2;
+        this.colorProgress += (target - this.colorProgress) * Math.min(1, dt * speed);
+        if (Math.abs(target - this.colorProgress) < 0.005) {
+          this.colorProgress = target;
+        }
+
+        this.draw(now);
+
+        if (isFlashing || Math.abs(target - this.colorProgress) >= 0.005) {
+          this.rafId = requestAnimationFrame(loop);
+        } else {
+          this.rafId = null;
+        }
+      };
+      this.rafId = requestAnimationFrame(loop);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 140, 140);
+
+      const p = clamp01(this.colorProgress);
+      let popScale = 1;
+      if (now < this.flashUntil) {
+        const ft = clamp01((now - this.flashStart) / 680);
+        popScale = 1 + Math.sin(ft * Math.PI) * 0.08;
+      }
+
+      ctx.save();
+      ctx.translate(70, 74);
+      ctx.scale(popScale, popScale);
+
+      // Soft warm glow behind solid rainbow when active
+      if (p > 0.02) {
+        const bgGrad = ctx.createRadialGradient(0, -10, 6, 0, -6, 56);
+        bgGrad.addColorStop(0, `rgba(255, 240, 204, ${(p * 0.36).toFixed(3)})`);
+        bgGrad.addColorStop(1, 'rgba(255, 240, 204, 0)');
+        ctx.fillStyle = bgGrad;
+        ctx.beginPath();
+        ctx.arc(0, -6, 56, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6 concentric semicircular rainbow bands centered at (0, 16)
+      const arcCenterY = 16;
+      const bandThickness = 5.4;
+      const outerRadius = 46;
+
+      ctx.lineCap = 'round';
+      for (let i = 0; i < RAINBOW_BANDS.length; i++) {
+        const band = RAINBOW_BANDS[i];
+        const radius = outerRadius - i * bandThickness;
+        ctx.beginPath();
+        ctx.arc(0, arcCenterY, radius, Math.PI, 0, false);
+        ctx.strokeStyle = lerpRgba(band.mono, band.color, p);
+        ctx.lineWidth = bandThickness + 0.5;
+        ctx.stroke();
+      }
+
+      // Two adorable cloud puffs anchoring the ends of the rainbow
+      drawCloudPuff(ctx, -35, arcCenterY + 3, 1.0, p);
+      drawCloudPuff(ctx, 35, arcCenterY + 3, 0.96, p);
+
+      // Tiny subtle sparkles when full solid rainbow is glowing
+      if (p > 0.65) {
+        const spAlpha = (p - 0.65) / 0.35;
+        ctx.save();
+        ctx.globalAlpha = spAlpha * 0.85;
+        ctx.fillStyle = '#f2b846';
+        const pts = [
+          [-44, -22, 4.2],
+          [43, -24, 3.6],
+          [0, -44, 3.4],
+        ];
+        for (const [sx, sy, sr] of pts) {
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - sr);
+          ctx.quadraticCurveTo(sx, sy, sx + sr, sy);
+          ctx.quadraticCurveTo(sx, sy, sx, sy + sr);
+          ctx.quadraticCurveTo(sx, sy, sx - sr, sy);
+          ctx.quadraticCurveTo(sx, sy, sx, sy - sr);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  window.createRainbowRenderer = (canvas) => new RainbowRenderer(canvas);
 })();
