@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>· Dot</title>
   <link rel="stylesheet" href="./styles.css" />
-  <!-- Locally bundled MQTT.js (zero external CDN dependency) -->
+  <!-- Locally bundled MQTT.js + Supabase sync (zero external CDN dependency) -->
   <script src="./mqtt.min.js" defer></script>
+  <script src="./supabase-config.js" defer></script>
+  <script src="./supabase-sync.js" defer></script>
   <script src="./themes.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
@@ -117,6 +119,8 @@
 
       <!-- Ultra-low-key page footer outside widget (does NOT move into PiP) -->
       <footer class="page-footer">
+        <button id="open-calendar-btn" class="btn-text" type="button">想念日历</button>
+        <span class="sep">·</span>
         <button id="toggle-theme-btn" class="btn-text" type="button">切换皮肤</button>
         <span class="sep">·</span>
         <button id="copy-partner-btn" class="btn-text" type="button">复制对方链接</button>

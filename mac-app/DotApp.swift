@@ -655,6 +655,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
         menu.addItem(.separator())
 
+        let calItem = NSMenuItem(title: "打开想念日历 ↗", action: #selector(openMemoryCalendar), keyEquivalent: "")
+        calItem.target = self
+        menu.addItem(calItem)
+
         // Theme submenu
         let themeMenuItem = NSMenuItem(title: "主题", action: nil, keyEquivalent: "")
         let themeSubmenu = NSMenu(title: "主题")
@@ -1020,6 +1024,21 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         alert.alertStyle = .informational
         alert.addButton(withTitle: "好的")
         alert.runModal()
+    }
+
+    @objc private func openMemoryCalendar() {
+        var fragment = ""
+        if let hashIdx = currentURLString.firstIndex(of: "#") {
+            fragment = String(currentURLString[currentURLString.index(after: hashIdx)...])
+        } else if currentURLString.contains("room=") {
+            fragment = currentURLString
+        }
+        let targetStr = fragment.isEmpty
+            ? "\(Prefs.updateBaseURL)/calendar.html"
+            : "\(Prefs.updateBaseURL)/calendar.html#\(fragment)"
+        if let url = URL(string: targetStr) {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func selectThemeMenuItem(_ sender: NSMenuItem) {

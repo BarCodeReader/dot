@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>✦ 想念日历 · Dot</title>
+  <link rel="stylesheet" href="./calendar.css" />
+  <script src="./supabase-config.js" defer></script>
+  <script src="./supabase-sync.js" defer></script>
+  <script src="./calendar.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-orb" aria-hidden="true"></div>
+        <div>
+          <h1>想念日历</h1>
+          <p class="brand-sub" id="sync-status">正在同步记录…</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="nick-pills" title="点击可修改本地显示昵称">
+          <button id="nick-me-btn" class="pill-btn" type="button">
+            <span class="dot-me"></span><span id="nick-me-label">我</span>
+          </button>
+          <button id="nick-ta-btn" class="pill-btn" type="button">
+            <span class="dot-ta"></span><span id="nick-ta-label">TA</span>
+          </button>
+        </div>
+        <button id="refresh-btn" class="action-btn" type="button">刷新</button>
+        <button id="export-btn" class="action-btn" type="button">导出备份</button>
+      </div>
+    </header>
+
+    <!-- Gentle notice when Supabase is not yet configured or room missing -->
+    <section id="notice-banner" class="notice-banner hidden"></section>
+
+    <!-- Empty state when URL has no room -->
+    <section id="no-room-view" class="panel empty-room hidden">
+      <div class="brand-orb big" aria-hidden="true"></div>
+      <h2>请从你的 Dot 浮窗打开想念日历</h2>
+      <p>右键点击桌面上的 Dot 小浮窗 → 选择「打开想念日历 ↗」，会自动带上你们的专属口令。</p>
+      <a class="primary-link" href="./index.html">返回 Dot 主页</a>
+    </section>
+
+    <!-- Main Dashboard -->
+    <main id="dashboard" class="dashboard hidden">
+      <!-- 1. Overview KPI Cards -->
+      <section class="stats-grid" aria-label="总览统计">
+        <article class="stat-card">
+          <span class="stat-label">累计互想</span>
+          <strong class="stat-value" id="stat-total">0</strong>
+          <span class="stat-sub" id="stat-split">我发 0 · TA 发 0</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">连续互想</span>
+          <strong class="stat-value"><span id="stat-streak">0</span><small> 天</small></strong>
+          <span class="stat-sub" id="stat-best-streak">最长 0 天</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">点亮天数</span>
+          <strong class="stat-value"><span id="stat-days">0</span><small> 天</small></strong>
+          <span class="stat-sub" id="stat-first-day">等待第一次点亮</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">最想念的一天</span>
+          <strong class="stat-value"><span id="stat-peak-count">0</span><small> 次</small></strong>
+          <span class="stat-sub" id="stat-peak-day">—</span>
+        </article>
+      </section>
+
+      <!-- 2. Main Split: Monthly Calendar + Selected Day Timeline -->
+      <section class="main-grid">
+        <!-- Monthly Warm-Glow Calendar -->
+        <article class="panel calendar-panel">
+          <div class="panel-head">
+            <div class="month-nav">
+              <button id="prev-month" class="nav-btn" type="button" aria-label="上个月">‹</button>
+              <h2 id="month-title">2026年 12月</h2>
+              <button id="next-month" class="nav-btn" type="button" aria-label="下个月">›</button>
+            </div>
+            <div class="panel-meta">
+              <span class="month-badge" id="month-total-badge">本月 0 次</span>
+              <button id="today-btn" class="text-btn" type="button">今天</button>
+            </div>
+          </div>
+
+          <div class="weekdays">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div class="days-grid" id="days-grid"></div>
+
+          <div class="legend-row">
+            <span class="legend-label">暖光深浅</span>
+            <span class="legend-swatch lv-0" title="0 次"></span>
+            <span class="legend-swatch lv-1" title="1-2 次"></span>
+            <span class="legend-swatch lv-2" title="3-5 次"></span>
+            <span class="legend-swatch lv-3" title="6-11 次"></span>
+            <span class="legend-swatch lv-4" title="12 次以上"></span>
+            <span class="legend-label">多</span>
+          </div>
+        </article>
+
+        <!-- Selected Day Heartbeat Timeline -->
+        <article class="panel timeline-panel">
+          <div class="panel-head">
+            <div>
+              <h2 id="selected-day-title">今日心动时间轴</h2>
+              <p class="panel-sub" id="selected-day-sub">点击左侧任意日期查看当天点亮记录</p>
+            </div>
+          </div>
+
+          <div class="ratio-wrap hidden" id="day-ratio-wrap">
+            <div class="ratio-labels">
+              <span id="day-me-count">我 0</span>
+              <span id="day-ta-count">TA 0</span>
+            </div>
+            <div class="ratio-bar">
+              <div class="ratio-me" id="day-ratio-me" style="width: 50%"></div>
+              <div class="ratio-ta" id="day-ratio-ta" style="width: 50%"></div>
+            </div>
+          </div>
+
+          <div class="timeline-list" id="timeline-list"></div>
+        </article>
+      </section>
+
+      <!-- 3. Full-Year Warm Heatmap + 24-Hour Rhythm -->
+      <section class="panel year-panel">
+        <div class="panel-head">
+          <div class="month-nav">
+            <button id="prev-year" class="nav-btn" type="button" aria-label="上一年">‹</button>
+            <h2 id="year-title">2026 全年暖光记录</h2>
+            <button id="next-year" class="nav-btn" type="button" aria-label="下一年">›</button>
+          </div>
+          <span class="month-badge" id="year-total-badge">全年 0 次</span>
+        </div>
+
+        <div class="heatmap-scroll">
+          <div class="heatmap-months" id="heatmap-months"></div>
+          <div class="heatmap-grid" id="heatmap-grid"></div>
+        </div>
+
+        <div class="hourly-section">
+          <div class="hourly-head">
+            <span>24 小时心动时段分布</span>
+            <span class="hourly-peak" id="hourly-peak">—</span>
+          </div>
+          <div class="hourly-bars" id="hourly-bars"></div>
+          <div class="hourly-axis">
+            <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="heatmap-tooltip" class="tooltip hidden"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,10 +1,12 @@
 {
-  "version": "1.6.4",
+  "version": "1.7.0",
   "files": [
     "index.html",
     "styles.css",
     "app.js",
-    "themes.js"
+    "themes.js",
+    "supabase-config.js",
+    "supabase-sync.js"
   ],
-  "notes": "右键菜单顶部状态改为显示「收到 N次」（对方发给你的总次数），按钮上方继续显示自己发出去的总次数"
+  "notes": "新增暖光想念日历网页（月历、心动时间轴、全年热力图、24小时时段分布）、右键直达入口与 Supabase 永久云端记录同步"
 }

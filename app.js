@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.6.4';
+  const APP_VERSION = '1.7.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -38,6 +38,7 @@
 
     pipPlaceholder: document.getElementById('pip-placeholder'),
     pipReturnBtn: document.getElementById('pip-return-btn'),
+    openCalendarBtn: document.getElementById('open-calendar-btn'),
     toggleThemeBtn: document.getElementById('toggle-theme-btn'),
     copyPartnerBtn: document.getElementById('copy-partner-btn'),
     openPartnerBtn: document.getElementById('open-partner-btn'),
@@ -682,6 +683,14 @@
 
     recomputeUnread();
     spawnRipple(msg.isReply ? 'resonance' : 'received');
+
+    // Idempotently persist incoming ping to Supabase / local history too
+    window.DotHistorySync?.recordPing({
+      room: activeRoute.room,
+      sender: activeRoute.partner,
+      ts,
+      id: msg.id || `${activeRoute.partner}_${ts}`,
+    });
   }
 
   function handleIncomingState(fromRole, rawData) {
@@ -801,6 +810,14 @@
       bcChannel.postMessage({ type: 'ping', data: pingPayload });
     }
     publishMyState();
+
+    // Persist to Supabase cloud history (idempotent + offline retry queue)
+    window.DotHistorySync?.recordPing({
+      room: activeRoute.room,
+      sender: activeRoute.role,
+      ts: now,
+      id: pingPayload.id,
+    });
   }
 
   function ensureMqttLoaded() {
@@ -1030,6 +1047,18 @@
     }
   });
 
+  if (els.openCalendarBtn) {
+    els.openCalendarBtn.addEventListener('click', () => {
+      if (!activeRoute) return;
+      const base = `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}calendar.html`;
+      window.open(
+        `${base}#room=${encodeURIComponent(activeRoute.room)}&role=${encodeURIComponent(activeRoute.role)}`,
+        '_blank',
+        'noopener'
+      );
+    });
+  }
+
   if (els.toggleThemeBtn) {
     els.toggleThemeBtn.addEventListener('click', () => {
       const list = getAvailableThemes();
@@ -1078,6 +1107,12 @@
     }
   });
 
+  window.addEventListener('online', () => {
+    if (activeRoute) {
+      window.DotHistorySync?.flushPending(activeRoute.room);
+    }
+  });
+
   window.addEventListener('hashchange', () => {
     boot();
   });
@@ -1103,6 +1138,10 @@
     state.myState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, lastPartnerSession: null, pings: [] };
 
     loadLocalState(route.room, route.role);
+    window.DotHistorySync?.flushPending(route.room);
+    if (state.myState.pings.length > 0) {
+      window.DotHistorySync?.backfillPings(route.room, route.role, state.myState.pings);
+    }
     if (route.demoTheme) {
       window.dotSetTheme(route.demoTheme);
     }
