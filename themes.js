@@ -1861,58 +1861,30 @@
   window.createAuraParticleRenderer = (canvas) => new AuraParticleRenderer(canvas);
 
   // =========================================================================
-  // Theme: rainbow (Translucent Monochrome at Rest -> Vivid Solid Rainbow on Unread)
+  // Theme: rainbow (Translucent Full Circular Rainbow at Rest -> Vivid Solid Circular Rainbow on Unread)
   // =========================================================================
 
-  // Curated modern rainbow palette (outer -> inner) paired with refined silver-gray idle tones
-  const RAINBOW_BANDS = [
-    { mono: [148, 146, 141, 0.34], color: [240, 106, 106, 1.0] }, // warm coral red
-    { mono: [160, 158, 153, 0.30], color: [245, 162, 82, 1.0] },  // sunny tangerine
-    { mono: [172, 170, 165, 0.27], color: [245, 212, 86, 1.0] },  // buttercup yellow
-    { mono: [164, 162, 157, 0.24], color: [110, 196, 139, 1.0] }, // meadow green
-    { mono: [154, 152, 147, 0.21], color: [105, 169, 236, 1.0] }, // clear sky blue
-    { mono: [144, 142, 138, 0.18], color: [165, 132, 232, 1.0] }, // soft lavender
+  // Curated 6-band concentric circular rainbow (outer -> inner), always colorful
+  const RAINBOW_CIRCLES = [
+    '#f16e6e', // coral red
+    '#f6a454', // warm tangerine
+    '#f6d55c', // buttercup yellow
+    '#72c68e', // fresh green
+    '#6caef0', // clear sky blue
+    '#a788eb', // soft lavender
   ];
-
-  function lerpRgba(a, b, t) {
-    const r = Math.round(a[0] + (b[0] - a[0]) * t);
-    const g = Math.round(a[1] + (b[1] - a[1]) * t);
-    const bl = Math.round(a[2] + (b[2] - a[2]) * t);
-    const al = a[3] + (b[3] - a[3]) * t;
-    return `rgba(${r}, ${g}, ${bl}, ${al.toFixed(3)})`;
-  }
-
-  function drawCloudPuff(ctx, cx, cy, scale, colorProgress) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(scale, scale);
-
-    ctx.fillStyle = lerpRgba([218, 215, 210, 0.55], [255, 255, 255, 0.98], colorProgress);
-    ctx.strokeStyle = lerpRgba([168, 165, 160, 0.28], [214, 206, 194, 0.52], colorProgress);
-    ctx.lineWidth = 1.6;
-
-    ctx.beginPath();
-    ctx.arc(-8, 1, 6.2, Math.PI * 0.5, Math.PI * 1.55);
-    ctx.arc(0, -3.2, 7.6, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.arc(8.2, 1, 6.0, Math.PI * 1.45, Math.PI * 0.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.restore();
-  }
 
   class RainbowRenderer {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
-      // 140x140 logical px rendered at 48x48 CSS px (crisp Retina)
+      // 140x140 logical px rendered at 56x56 / 62x62 CSS px (fills the entire round button cleanly)
       this.canvas.width = 140;
       this.canvas.height = 140;
 
       this.active = false;
       this.unread = false;
-      this.colorProgress = 0; // 0 = monochrome/translucent, 1 = vivid solid rainbow
+      this.solidProgress = 0; // 0 = translucent pastel rainbow, 1 = vivid solid rainbow
       this.flashUntil = 0;
       this.flashStart = 0;
       this.rafId = null;
@@ -1926,7 +1898,7 @@
 
       if (this.active) {
         if (!wasActive) {
-          this.colorProgress = this.unread ? 1 : 0;
+          this.solidProgress = this.unread ? 1 : 0;
           this.draw(performance.now());
         } else {
           this.ensureAnimating();
@@ -1957,15 +1929,15 @@
 
         const isFlashing = now < this.flashUntil;
         const target = this.unread || isFlashing ? 1 : 0;
-        const speed = target > this.colorProgress ? 4.8 : 3.2;
-        this.colorProgress += (target - this.colorProgress) * Math.min(1, dt * speed);
-        if (Math.abs(target - this.colorProgress) < 0.005) {
-          this.colorProgress = target;
+        const speed = target > this.solidProgress ? 5.0 : 3.2;
+        this.solidProgress += (target - this.solidProgress) * Math.min(1, dt * speed);
+        if (Math.abs(target - this.solidProgress) < 0.005) {
+          this.solidProgress = target;
         }
 
         this.draw(now);
 
-        if (isFlashing || Math.abs(target - this.colorProgress) >= 0.005) {
+        if (isFlashing || Math.abs(target - this.solidProgress) >= 0.005) {
           this.rafId = requestAnimationFrame(loop);
         } else {
           this.rafId = null;
@@ -1986,70 +1958,68 @@
       if (!ctx) return;
       ctx.clearRect(0, 0, 140, 140);
 
-      const p = clamp01(this.colorProgress);
+      const p = clamp01(this.solidProgress);
       let popScale = 1;
       if (now < this.flashUntil) {
         const ft = clamp01((now - this.flashStart) / 680);
-        popScale = 1 + Math.sin(ft * Math.PI) * 0.08;
+        popScale = 1 + Math.sin(ft * Math.PI) * 0.06;
       }
 
+      const cx = 70;
+      const cy = 70;
+      const outerR = 64;
+      const bandW = 8.4;
+
       ctx.save();
-      ctx.translate(70, 74);
+      ctx.translate(cx, cy);
       ctx.scale(popScale, popScale);
 
-      // Soft warm glow behind solid rainbow when active
-      if (p > 0.02) {
-        const bgGrad = ctx.createRadialGradient(0, -10, 6, 0, -6, 56);
-        bgGrad.addColorStop(0, `rgba(255, 240, 204, ${(p * 0.36).toFixed(3)})`);
-        bgGrad.addColorStop(1, 'rgba(255, 240, 204, 0)');
-        ctx.fillStyle = bgGrad;
+      // Soft ivory base beneath translucent rainbow so idle state looks like frosted rainbow glass
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+      ctx.fillStyle = '#fffdf9';
+      ctx.fill();
+
+      // Concentric full circular rainbow bands (translucent ~0.34 at rest -> solid 1.0 when unread)
+      ctx.save();
+      ctx.globalAlpha = 0.34 + p * 0.66;
+      for (let i = 0; i < RAINBOW_CIRCLES.length; i++) {
+        const r = outerR - i * bandW;
+        if (r <= 0) break;
         ctx.beginPath();
-        ctx.arc(0, -6, 56, 0, Math.PI * 2);
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = RAINBOW_CIRCLES[i];
         ctx.fill();
       }
 
-      // 6 concentric semicircular rainbow bands centered at (0, 16)
-      const arcCenterY = 16;
-      const bandThickness = 5.4;
-      const outerRadius = 46;
+      // Soft warm cream core in the very center to frame the tiny online dot cleanly
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR - RAINBOW_CIRCLES.length * bandW + 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#fffdf9';
+      ctx.fill();
+      ctx.restore();
 
-      ctx.lineCap = 'round';
-      for (let i = 0; i < RAINBOW_BANDS.length; i++) {
-        const band = RAINBOW_BANDS[i];
-        const radius = outerRadius - i * bandThickness;
-        ctx.beginPath();
-        ctx.arc(0, arcCenterY, radius, Math.PI, 0, false);
-        ctx.strokeStyle = lerpRgba(band.mono, band.color, p);
-        ctx.lineWidth = bandThickness + 0.5;
-        ctx.stroke();
-      }
+      // Subtle glossy glass-marble sheen on top-left
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+      ctx.clip();
+      const gloss = ctx.createRadialGradient(-22, -24, 4, 0, 0, outerR * 1.05);
+      gloss.addColorStop(0, `rgba(255, 255, 255, ${(0.42 - p * 0.14).toFixed(3)})`);
+      gloss.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
+      gloss.addColorStop(1, `rgba(40, 34, 28, ${(0.04 + p * 0.06).toFixed(3)})`);
+      ctx.fillStyle = gloss;
+      ctx.fillRect(-outerR, -outerR, outerR * 2, outerR * 2);
+      ctx.restore();
 
-      // Two adorable cloud puffs anchoring the ends of the rainbow
-      drawCloudPuff(ctx, -35, arcCenterY + 3, 1.0, p);
-      drawCloudPuff(ctx, 35, arcCenterY + 3, 0.96, p);
-
-      // Tiny subtle sparkles when full solid rainbow is glowing
-      if (p > 0.65) {
-        const spAlpha = (p - 0.65) / 0.35;
-        ctx.save();
-        ctx.globalAlpha = spAlpha * 0.85;
-        ctx.fillStyle = '#f2b846';
-        const pts = [
-          [-44, -22, 4.2],
-          [43, -24, 3.6],
-          [0, -44, 3.4],
-        ];
-        for (const [sx, sy, sr] of pts) {
-          ctx.beginPath();
-          ctx.moveTo(sx, sy - sr);
-          ctx.quadraticCurveTo(sx, sy, sx + sr, sy);
-          ctx.quadraticCurveTo(sx, sy, sx, sy + sr);
-          ctx.quadraticCurveTo(sx, sy, sx - sr, sy);
-          ctx.quadraticCurveTo(sx, sy, sx, sy - sr);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
+      // Crisp delicate outer rim
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+      ctx.strokeStyle = p > 0.5
+        ? 'rgba(255, 255, 255, 0.72)'
+        : 'rgba(56, 53, 48, 0.09)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
 
       ctx.restore();
     }
