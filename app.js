@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.1.2';
+  const APP_VERSION = '1.1.3';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -317,6 +317,7 @@
       totalSent: 0,
       lastPingTs: 0,
       lastSeenTs: 0,
+      lastPartnerSession: null,
       pings: [],
     },
     partnerState: {
@@ -352,6 +353,7 @@
         totalSent: Math.max(Number(parsed.totalSent || 0), sentToday, pings.length),
         lastPingTs: Number(parsed.lastPingTs || 0),
         lastSeenTs: Number(parsed.lastSeenTs || 0),
+        lastPartnerSession: normalizeSessionObj(parsed.lastPartnerSession),
         pings,
       };
     } catch {
@@ -366,6 +368,20 @@
     } catch {
       // Ignore storage quota issues
     }
+  }
+
+  function normalizeSessionObj(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const lastTs = Number(raw.lastTs || 0);
+    const count = Number(raw.count || 0);
+    if (!Number.isFinite(lastTs) || lastTs <= 0 || !Number.isFinite(count) || count <= 0) {
+      return null;
+    }
+    return {
+      startTs: Number(raw.startTs || lastTs),
+      lastTs,
+      count,
+    };
   }
 
   function normalizeRemoteState(raw) {
@@ -385,6 +401,7 @@
       totalSent: Math.max(Number(raw?.totalSent || 0), sentToday, pings.length),
       lastPingTs,
       lastSeenTs: Number(raw?.lastSeenTs || 0),
+      lastPartnerSession: normalizeSessionObj(raw?.lastPartnerSession),
       pings: pings.slice(-MAX_STORED_PINGS),
     };
   }
@@ -409,13 +426,13 @@
     return sessions;
   }
 
-  // Top label: partner's all-time total clicks
+  // Top label: MY total clicks sent to partner
   function buildTopStats() {
-    const partnerTotal = state.partnerState.totalSent || 0;
-    return partnerTotal > 0 ? `总 ${partnerTotal}` : '';
+    const myTotal = state.myState.totalSent || 0;
+    return myTotal > 0 ? `发 ${myTotal}` : '';
   }
 
-  // Bottom label: latest partner click session's time & click count
+  // Bottom label: partner's incoming session time & how many clicks in that session
   function buildFooterStats() {
     const sess = state.latestPartnerSession;
     if (sess && sess.lastTs > 0) {
@@ -429,11 +446,6 @@
 
   function recomputeUnread() {
     const lastSeen = state.myState.lastSeenTs || 0;
-    const allPartnerSessions = groupIntoSessions(state.partnerState.pings);
-    state.latestPartnerSession = allPartnerSessions.length
-      ? allPartnerSessions[allPartnerSessions.length - 1]
-      : null;
-
     const unreadPings = state.partnerState.pings.filter((ts) => ts > lastSeen);
     const unreadSessions = groupIntoSessions(unreadPings);
 
@@ -441,6 +453,19 @@
     state.hasUnread = unreadSessions.length > 0;
     state.unreadLatestTs = unreadPings.length ? unreadPings[unreadPings.length - 1] : 0;
     state.unreadFromOffline = unreadPings.some((ts) => !liveReceivedTs.has(ts));
+
+    if (unreadSessions.length > 0) {
+      // Active incoming session strictly since my last reply (never merges with already-replied clicks)
+      state.latestPartnerSession = unreadSessions[unreadSessions.length - 1];
+    } else if (state.myState.lastPartnerSession) {
+      // Preserve the exact session count I just replied to
+      state.latestPartnerSession = state.myState.lastPartnerSession;
+    } else {
+      const allPartnerSessions = groupIntoSessions(state.partnerState.pings);
+      state.latestPartnerSession = allPartnerSessions.length
+        ? allPartnerSessions[allPartnerSessions.length - 1]
+        : null;
+    }
 
     renderWidget();
   }
@@ -618,6 +643,10 @@
       const mergedPings = Array.from(new Set([...state.myState.pings, ...normalized.pings]))
         .sort((a, b) => a - b)
         .slice(-MAX_STORED_PINGS);
+      const newerSavedSession =
+        (normalized.lastPartnerSession?.lastTs || 0) >= (state.myState.lastPartnerSession?.lastTs || 0)
+          ? (normalized.lastPartnerSession || state.myState.lastPartnerSession)
+          : state.myState.lastPartnerSession;
       state.myState = {
         day: today,
         sentToday: Math.max(
@@ -627,6 +656,7 @@
         totalSent: Math.max(state.myState.totalSent || 0, normalized.totalSent || 0),
         lastPingTs: Math.max(state.myState.lastPingTs, normalized.lastPingTs),
         lastSeenTs: Math.max(state.myState.lastSeenTs, normalized.lastSeenTs),
+        lastPartnerSession: newerSavedSession,
         pings: mergedPings,
       };
       saveLocalState();
@@ -648,6 +678,9 @@
     state.myState.totalSent = (state.myState.totalSent || 0) + 1;
     state.myState.lastPingTs = now;
     if (wasReplying) {
+      if (state.latestPartnerSession) {
+        state.myState.lastPartnerSession = { ...state.latestPartnerSession };
+      }
       state.myState.lastSeenTs = Math.max(
         state.myState.lastSeenTs || 0,
         state.partnerState.lastPingTs || 0,
@@ -985,7 +1018,7 @@
     state.unreadFromOffline = false;
     state.latestPartnerSession = null;
     state.partnerState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
-    state.myState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
+    state.myState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, lastPartnerSession: null, pings: [] };
 
     loadLocalState(route.room, route.role);
     if (route.demoTheme) {
