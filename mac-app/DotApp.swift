@@ -433,6 +433,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var availableThemes: [(id: String, name: String)] = [
         ("minimal", "极简小点"),
         ("calico", "像素三花猫"),
+        ("luck", "luck"),
     ]
     private var pendingUpdate: UpdateManifest?
     private var isUpdating = false

@@ -1,10 +1,10 @@
 {
-  "version": "1.1.3",
+  "version": "1.2.0",
   "files": [
     "index.html",
     "styles.css",
     "app.js",
     "themes.js"
   ],
-  "notes": "按钮上方改为显示我发给对方的总次数；按钮下方精准显示对方最近一次未读/刚回复Session的时间与次数（回复后自动切分新Session）"
+  "notes": "新增 luck 主题：点击随机触发摇骰子、老虎机777或台球1-15号球，平时保持静止，动画期间连点不打断"
 }

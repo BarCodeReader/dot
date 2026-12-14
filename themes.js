@@ -5,6 +5,7 @@
   window.DOT_THEMES = [
     { id: 'minimal', name: '极简小点' },
     { id: 'calico', name: '像素三花猫' },
+    { id: 'luck', name: 'luck' },
   ];
 
   // Crisp 20x20 pixel palette for Calico Cat
@@ -476,4 +477,467 @@
   }
 
   window.createCalicoRenderer = (canvas) => new CalicoRenderer(canvas);
+
+  // =========================================================================
+  // Theme: luck (Dice / Slot 777 / Billiard 1-15) — static at rest, non-interruptible spin
+  // =========================================================================
+
+  const LUCK_STORAGE_KEY = 'jkcp_luck_last';
+
+  const BILLIARD_COLORS = {
+    1: '#e6b235',
+    2: '#467bd1',
+    3: '#df5555',
+    4: '#875ec7',
+    5: '#ea853b',
+    6: '#48a067',
+    7: '#9c434d',
+    8: '#353230',
+    9: '#e6b235',
+    10: '#467bd1',
+    11: '#df5555',
+    12: '#875ec7',
+    13: '#ea853b',
+    14: '#48a067',
+    15: '#9c434d',
+  };
+
+  const SLOT_SYMBOLS = [
+    { ch: '7', color: '#e55454' },
+    { ch: '★', color: '#e2a62b' },
+    { ch: '♦', color: '#de6262' },
+    { ch: '♣', color: '#4d9c68' },
+    { ch: '♥', color: '#e55454' },
+    { ch: '8', color: '#3b3936' },
+  ];
+
+  function randInt(min, max) {
+    return min + Math.floor(Math.random() * (max - min + 1));
+  }
+
+  function roundedRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function drawSparkles(ctx, color = '#eab238') {
+    const pts = [
+      [20, 22, 4.5],
+      [100, 24, 4.0],
+      [22, 98, 3.6],
+      [98, 96, 4.2],
+    ];
+    ctx.save();
+    ctx.fillStyle = color;
+    for (const [cx, cy, r] of pts) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      ctx.quadraticCurveTo(cx, cy, cx + r, cy);
+      ctx.quadraticCurveTo(cx, cy, cx, cy + r);
+      ctx.quadraticCurveTo(cx, cy, cx - r, cy);
+      ctx.quadraticCurveTo(cx, cy, cx, cy - r);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawDice(ctx, value, angleRad = 0, scale = 1, sparkle = false) {
+    ctx.save();
+    ctx.translate(60, 60);
+    ctx.rotate(angleRad);
+    ctx.scale(scale, scale);
+
+    const size = 66;
+    const half = size / 2;
+
+    // Soft subtle drop shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(40, 36, 32, 0.14)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 3;
+    roundedRectPath(ctx, -half, -half, size, size, 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+
+    // Crisp outer border
+    roundedRectPath(ctx, -half, -half, size, size, 14);
+    ctx.strokeStyle = 'rgba(56, 53, 48, 0.18)';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Subtle inner highlight
+    roundedRectPath(ctx, -half + 2.5, -half + 2.5, size - 5, size - 5, 11.5);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const o = 16.5;
+    const pipMap = {
+      1: [[0, 0]],
+      2: [[-o, -o], [o, o]],
+      3: [[-o, -o], [0, 0], [o, o]],
+      4: [[-o, -o], [o, -o], [-o, o], [o, o]],
+      5: [[-o, -o], [o, -o], [0, 0], [-o, o], [o, o]],
+      6: [[-o, -o], [o, -o], [-o, 0], [o, 0], [-o, o], [o, o]],
+    };
+
+    const pips = pipMap[value] || pipMap[6];
+    const isRedPip = value === 1 || value === 4;
+    const pipR = value === 1 ? 8.2 : 5.6;
+    ctx.fillStyle = isRedPip ? '#e55656' : '#3a3734';
+    for (const [px, py] of pips) {
+      ctx.beginPath();
+      ctx.arc(px, py, pipR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (sparkle) {
+      drawSparkles(ctx, '#eab238');
+    }
+  }
+
+  function drawSlot(ctx, reels, scale = 1, jackpot = false) {
+    ctx.save();
+    ctx.translate(60, 60);
+    ctx.scale(scale, scale);
+
+    const w = 92;
+    const h = 48;
+    const x = -w / 2;
+    const y = -h / 2;
+
+    // Frame shadow & body
+    ctx.save();
+    ctx.shadowColor = jackpot ? 'rgba(234, 178, 56, 0.34)' : 'rgba(40, 36, 32, 0.12)';
+    ctx.shadowBlur = jackpot ? 12 : 7;
+    ctx.shadowOffsetY = 2.5;
+    roundedRectPath(ctx, x, y, w, h, 11);
+    ctx.fillStyle = jackpot ? '#fff9eb' : '#f7f4ee';
+    ctx.fill();
+    ctx.restore();
+
+    roundedRectPath(ctx, x, y, w, h, 11);
+    ctx.strokeStyle = jackpot ? '#e5ae34' : '#cfc6b8';
+    ctx.lineWidth = jackpot ? 2.6 : 2.2;
+    ctx.stroke();
+
+    // 3 crisp reel windows
+    const rw = 24;
+    const rh = 34;
+    const gap = 4.5;
+    const startX = -(rw * 3 + gap * 2) / 2;
+    const startY = -rh / 2;
+
+    for (let i = 0; i < 3; i++) {
+      const rx = startX + i * (rw + gap);
+      roundedRectPath(ctx, rx, startY, rw, rh, 5.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 53, 48, 0.12)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      const sym = reels[i] || SLOT_SYMBOLS[0];
+      ctx.fillStyle = sym.color;
+      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "SF Pro Rounded", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sym.ch, rx + rw / 2, startY + rh / 2 + 1);
+    }
+
+    ctx.restore();
+
+    if (jackpot) {
+      drawSparkles(ctx, '#eab238');
+    }
+  }
+
+  function drawBilliard(ctx, num, angleRad = 0, scale = 1, sparkle = false) {
+    ctx.save();
+    ctx.translate(60, 60);
+    ctx.rotate(angleRad);
+    ctx.scale(scale, scale);
+
+    const r = 36;
+    const isStripe = num >= 9;
+    const color = BILLIARD_COLORS[num] || '#353230';
+
+    // Shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(40, 36, 32, 0.18)';
+    ctx.shadowBlur = 9;
+    ctx.shadowOffsetY = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = isStripe ? '#fdfcf9' : color;
+    ctx.fill();
+    ctx.restore();
+
+    // Clip inside ball
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    if (isStripe) {
+      ctx.fillStyle = color;
+      ctx.fillRect(-r, -19, r * 2, 38);
+    }
+
+    // Subtle 3D shading
+    const grad = ctx.createRadialGradient(-12, -14, 4, 0, 0, r + 4);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+    grad.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+
+    // Center white number disc
+    ctx.beginPath();
+    ctx.arc(0, 0, 15.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+
+    // Number text
+    ctx.fillStyle = '#2f2d2a';
+    ctx.font = num >= 10
+      ? '700 16px -apple-system, BlinkMacSystemFont, "SF Pro Rounded", sans-serif'
+      : '700 18px -apple-system, BlinkMacSystemFont, "SF Pro Rounded", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(num), 0, 1);
+
+    // Tiny glossy highlight on top-left
+    ctx.beginPath();
+    ctx.ellipse(-13, -15, 7, 4, -Math.PI / 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.fill();
+
+    ctx.restore();
+
+    // Subtle crisp rim
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(34, 33, 30, 0.12)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.restore();
+
+    if (sparkle) {
+      drawSparkles(ctx, '#eab238');
+    }
+  }
+
+  class LuckRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.canvas.width = 120;
+      this.canvas.height = 120;
+
+      this.active = false;
+      this.isAnimating = false;
+      this.timers = [];
+      this.lastMode = '';
+
+      this.display = this.loadSavedState();
+    }
+
+    loadSavedState() {
+      try {
+        const raw = localStorage.getItem(LUCK_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.mode) return parsed;
+        }
+      } catch {
+        // ignore
+      }
+      return { mode: 'dice', value: 6, angle: 0, scale: 1, sparkle: false };
+    }
+
+    saveState() {
+      try {
+        const clean = { ...this.display, angle: 0, scale: 1, sparkle: false };
+        localStorage.setItem(LUCK_STORAGE_KEY, JSON.stringify(clean));
+      } catch {
+        // ignore
+      }
+    }
+
+    setState({ active }) {
+      this.active = Boolean(active);
+      if (this.active) {
+        this.draw();
+      }
+    }
+
+    // Trigger random dice / slot 777 / billiard shuffle; strictly ignored if already animating
+    triggerSpin() {
+      if (!this.active || this.isAnimating) return;
+      this.isAnimating = true;
+
+      const modes = ['dice', 'slot', 'billiard'];
+      // Slightly prefer switching to a different toy than last time so it feels fresh
+      const pool = modes.filter((m) => m !== this.lastMode);
+      const chosenMode = Math.random() < 0.75
+        ? pool[Math.floor(Math.random() * pool.length)]
+        : modes[Math.floor(Math.random() * modes.length)];
+      this.lastMode = chosenMode;
+
+      if (chosenMode === 'dice') {
+        this.runDiceAnimation();
+      } else if (chosenMode === 'slot') {
+        this.runSlotAnimation();
+      } else {
+        this.runBilliardAnimation();
+      }
+    }
+
+    schedule(delayMs, fn) {
+      const id = setTimeout(fn, delayMs);
+      this.timers.push(id);
+    }
+
+    finishAnimation(finalDisplay) {
+      this.display = { ...finalDisplay, angle: 0, scale: 1 };
+      this.draw();
+      this.saveState();
+      // Keep celebratory sparkle briefly before unlocking next spin
+      this.schedule(260, () => {
+        this.display = { ...this.display, sparkle: false };
+        this.draw();
+        this.isAnimating = false;
+        this.timers = [];
+      });
+    }
+
+    runDiceAnimation() {
+      // 5 shuffle steps + final lock with smooth ease-out intervals
+      const delays = [0, 95, 200, 325, 475, 650];
+      const angles = [-0.26, 0.22, -0.17, 0.12, -0.07, 0];
+      let prev = this.display.mode === 'dice' ? this.display.value : 0;
+
+      const pickDifferent = () => {
+        let v = randInt(1, 6);
+        while (v === prev) v = randInt(1, 6);
+        prev = v;
+        return v;
+      };
+
+      for (let i = 0; i < delays.length; i++) {
+        const isFinal = i === delays.length - 1;
+        this.schedule(delays[i], () => {
+          const val = pickDifferent();
+          if (isFinal) {
+            this.display = { mode: 'dice', value: val, angle: 0, scale: 1.07, sparkle: val === 6 || val === 1 };
+            this.draw();
+            this.schedule(130, () => {
+              this.finishAnimation({ mode: 'dice', value: val, sparkle: val === 6 || val === 1 });
+            });
+          } else {
+            this.display = { mode: 'dice', value: val, angle: angles[i], scale: 0.94, sparkle: false };
+            this.draw();
+          }
+        });
+      }
+    }
+
+    runSlotAnimation() {
+      const hit777 = Math.random() < 0.26;
+      const finalReels = hit777
+        ? [SLOT_SYMBOLS[0], SLOT_SYMBOLS[0], SLOT_SYMBOLS[0]]
+        : [
+            SLOT_SYMBOLS[randInt(0, SLOT_SYMBOLS.length - 1)],
+            SLOT_SYMBOLS[randInt(0, SLOT_SYMBOLS.length - 1)],
+            SLOT_SYMBOLS[randInt(0, SLOT_SYMBOLS.length - 1)],
+          ];
+
+      const isJackpot =
+        finalReels[0].ch === '7' &&
+        finalReels[1].ch === '7' &&
+        finalReels[2].ch === '7';
+
+      // Staggered reel lock: reel 0 locks at step 4, reel 1 at step 6, reel 2 at step 8
+      const delays = [0, 80, 165, 260, 365, 480, 610, 760];
+      const randSym = () => SLOT_SYMBOLS[randInt(0, SLOT_SYMBOLS.length - 1)];
+
+      for (let i = 0; i < delays.length; i++) {
+        const isFinal = i === delays.length - 1;
+        this.schedule(delays[i], () => {
+          const r0 = i >= 3 ? finalReels[0] : randSym();
+          const r1 = i >= 5 ? finalReels[1] : randSym();
+          const r2 = isFinal ? finalReels[2] : randSym();
+
+          if (isFinal) {
+            this.display = { mode: 'slot', reels: [r0, r1, r2], scale: 1.06, jackpot: isJackpot };
+            this.draw();
+            this.schedule(140, () => {
+              this.finishAnimation({ mode: 'slot', reels: [r0, r1, r2], jackpot: isJackpot });
+            });
+          } else {
+            this.display = { mode: 'slot', reels: [r0, r1, r2], scale: 0.97, jackpot: false };
+            this.draw();
+          }
+        });
+      }
+    }
+
+    runBilliardAnimation() {
+      // Shuffle 5 times across pool balls 1-15, then lock on the final ball
+      const delays = [0, 95, 205, 335, 490, 675];
+      const angles = [-0.22, 0.2, -0.15, 0.11, -0.06, 0];
+      let prev = this.display.mode === 'billiard' ? this.display.value : 0;
+
+      const pickDifferent = () => {
+        let v = randInt(1, 15);
+        while (v === prev) v = randInt(1, 15);
+        prev = v;
+        return v;
+      };
+
+      for (let i = 0; i < delays.length; i++) {
+        const isFinal = i === delays.length - 1;
+        this.schedule(delays[i], () => {
+          const num = pickDifferent();
+          if (isFinal) {
+            this.display = { mode: 'billiard', value: num, angle: 0, scale: 1.07, sparkle: num === 8 };
+            this.draw();
+            this.schedule(130, () => {
+              this.finishAnimation({ mode: 'billiard', value: num, sparkle: num === 8 });
+            });
+          } else {
+            this.display = { mode: 'billiard', value: num, angle: angles[i], scale: 0.94, sparkle: false };
+            this.draw();
+          }
+        });
+      }
+    }
+
+    draw() {
+      if (!this.ctx) return;
+      const ctx = this.ctx;
+      ctx.clearRect(0, 0, 120, 120);
+
+      const d = this.display;
+      if (d.mode === 'slot') {
+        drawSlot(ctx, d.reels, d.scale || 1, Boolean(d.jackpot));
+      } else if (d.mode === 'billiard') {
+        drawBilliard(ctx, d.value || 8, d.angle || 0, d.scale || 1, Boolean(d.sparkle));
+      } else {
+        drawDice(ctx, d.value || 6, d.angle || 0, d.scale || 1, Boolean(d.sparkle));
+      }
+    }
+  }
+
+  window.createLuckRenderer = (canvas) => new LuckRenderer(canvas);
 })();

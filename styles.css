@@ -495,6 +495,42 @@ body.is-native-widget .lamp-widget[data-theme="calico"][data-unread="true"] .mis
   transform: scale(0.94);
 }
 
+/* Luck Theme Canvas (Dice / Slot 777 / Billiard) */
+.luck-canvas {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
+}
+
+.lamp-widget[data-theme="luck"] .luck-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="luck"] .core-dot {
+  top: auto;
+  bottom: 4px;
+  width: 4.5px;
+  height: 4.5px;
+  box-shadow: none;
+  opacity: 0.78;
+}
+
+.lamp-widget[data-theme="luck"] .miss-btn {
+  background: #fdfcf9;
+  border-color: rgba(56, 53, 48, 0.08);
+}
+
+body:not(.is-native-widget) .lamp-widget[data-theme="luck"][data-unread="true"] .miss-btn:hover .luck-canvas,
+body:not(.is-native-widget) .lamp-widget[data-theme="luck"][data-unread="true"] .miss-btn:focus-visible .luck-canvas,
+body.is-native-widget .lamp-widget[data-theme="luck"][data-unread="true"] .miss-btn.is-native-hover .luck-canvas {
+  opacity: 0.14;
+  filter: blur(0.6px);
+  transform: scale(0.94);
+}
+
 /* Label ONLY appears on hover when unread red dot is present */
 .btn-label {
   position: relative;
@@ -825,7 +861,8 @@ body.is-native-widget .ripple {
   height: 56px;
 }
 
-body.is-native-widget .cat-canvas {
+body.is-native-widget .cat-canvas,
+body.is-native-widget .luck-canvas {
   width: 44px;
   height: 44px;
 }
