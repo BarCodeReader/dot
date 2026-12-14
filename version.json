@@ -1,10 +1,10 @@
 {
-  "version": "1.6.3",
+  "version": "1.6.4",
   "files": [
     "index.html",
     "styles.css",
     "app.js",
     "themes.js"
   ],
-  "notes": "彩虹湖面主题的在线绿点保持在按钮正中央"
+  "notes": "右键菜单顶部状态改为显示「收到 N次」（对方发给你的总次数），按钮上方继续显示自己发出去的总次数"
 }

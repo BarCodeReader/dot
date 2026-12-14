@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.6.3';
+  const APP_VERSION = '1.6.4';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -325,7 +325,7 @@
         theme: state.theme,
         themes: getAvailableThemes(),
         version: APP_VERSION,
-        stats: [buildTopStats(), buildFooterStats()].filter(Boolean).join(' · '),
+        stats: buildMenuStats(),
       });
     } catch {
       // Running in regular browser
@@ -458,6 +458,20 @@
   function buildTopStats() {
     const myTotal = state.myState.totalSent || 0;
     return myTotal > 0 ? `发 ${myTotal}` : '';
+  }
+
+  // Right-click menu status: total clicks RECEIVED from partner + latest incoming session
+  function buildMenuStats() {
+    const receivedTotal = state.partnerState.totalSent || 0;
+    const parts = [];
+    if (receivedTotal > 0) {
+      parts.push(`收到 ${receivedTotal}次`);
+    }
+    const footer = buildFooterStats();
+    if (footer) {
+      parts.push(footer);
+    }
+    return parts.join(' · ');
   }
 
   // Bottom label: partner's incoming session time & how many clicks in that session
