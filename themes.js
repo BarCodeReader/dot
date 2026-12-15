@@ -2240,6 +2240,51 @@
       this.isAnimating = false;
       this.stepAnim = null;
       this.burstAnim = null;
+      if (this.guestKeepLevel != null) {
+        this.level = this.guestKeepLevel;
+        this.guestKeepLevel = null;
+      }
+    }
+
+    // Partner relay: play the FULL climax (quick charge-up -> tremble -> burst -> one heart returns)
+    // without touching the receiver's own saved charge level.
+    triggerGuestBurst() {
+      if (!this.active || this.isAnimating) return;
+      this.guestKeepLevel = this.level;
+      this.isAnimating = true;
+
+      const from = HEART_STAGES[0];
+      const to = HEART_STAGES[HEART_STAGES.length - 1];
+      const start = performance.now();
+      const duration = 720;
+
+      const tick = (now) => {
+        if (!this.active) {
+          this.stopLoop();
+          return;
+        }
+        const t = (now - start) / duration;
+        if (t >= 1) {
+          this.rafId = null;
+          this.level = 0;
+          this.startBurstAnimation(() => {
+            if (this.guestKeepLevel != null) {
+              this.level = this.guestKeepLevel;
+              this.guestKeepLevel = null;
+            }
+            this.drawResting();
+          });
+          return;
+        }
+        const e = easeInOutQuad(Math.max(0, t));
+        const size = from.size + (to.size - from.size) * e;
+        const color = lerpRgbArr(from.rgb, to.rgb, e);
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, 168, 168);
+        drawHeartShape(ctx, 84, 84, Math.max(4, size), color, 1, 0, true);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
     }
 
     // Strictly ignored if any animation (step grow or climax burst) is currently running
@@ -2294,7 +2339,7 @@
       this.rafId = requestAnimationFrame(tick);
     }
 
-    startBurstAnimation() {
+    startBurstAnimation(onDone) {
       this.isAnimating = true;
 
       // Pre-generate 20 mini hearts bursting radially + 1 chosen survivor heart that glides back to center!
@@ -2344,7 +2389,11 @@
           this.isAnimating = false;
           this.burstAnim = null;
           this.rafId = null;
-          this.drawResting();
+          if (typeof onDone === 'function') {
+            onDone();
+          } else {
+            this.drawResting();
+          }
           return;
         }
         this.drawBurstFrame(t, this.burstAnim.minis);

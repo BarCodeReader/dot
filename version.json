@@ -1,5 +1,5 @@
 {
-  "version": "1.11.1",
+  "version": "1.11.2",
   "files": [
     "index.html",
     "styles.css",
@@ -8,5 +8,5 @@
     "supabase-config.js",
     "supabase-sync.js"
   ],
-  "notes": "「显示 TA 的心情」改为可选项（右键 → 我的心情 → 显示 TA 的心情），不再强制显示"
+  "notes": "「心动充能」同步给对方时完整播放「蓄力长大→震动膨胀→满屏爆开→一颗回归」整段动画，且不改变对方原本的充能进度"
 }

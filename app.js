@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.11.1';
+  const APP_VERSION = '1.11.2';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -522,7 +522,12 @@
         rainbowRenderer?.triggerBloom();
         break;
       case 'heart':
-        heartRenderer?.triggerCharge();
+        // Relay always shows the full climax burst (not just one charge step)
+        if (heartRenderer?.triggerGuestBurst) {
+          heartRenderer.triggerGuestBurst();
+        } else {
+          heartRenderer?.triggerCharge();
+        }
         break;
       case 'sunset':
         sunsetRenderer?.triggerStory();
