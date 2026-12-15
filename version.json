@@ -1,5 +1,5 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "files": [
     "index.html",
     "styles.css",
@@ -8,5 +8,5 @@
     "supabase-config.js",
     "supabase-sync.js"
   ],
-  "notes": "新增心情状态 Emoji（支持 6 种预设与 1 Emoji / 5 英文字符自定义），恢复左上角在线绿点，右下角灰点一键开/关心情状态"
+  "notes": "将在线绿点、心情灰点开关、更新黄点统一竖排收拢在浮窗右侧，画面更整洁克制"
 }

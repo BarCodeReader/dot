@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.9.0';
+  const APP_VERSION = '1.9.1';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -117,8 +117,10 @@
     const role = (params.get('role') || '').trim().toLowerCase();
     const demoUpdate = params.get('demo_update') === '1';
     const demoTheme = (params.get('theme') || '').trim();
+    const demoMood = (params.get('demo_mood') || '').trim();
+    const demoOnline = params.get('demo_online') === '1';
     if (room && (role === 'a' || role === 'b')) {
-      return { room, role, partner: role === 'a' ? 'b' : 'a', demoUpdate, demoTheme };
+      return { room, role, partner: role === 'a' ? 'b' : 'a', demoUpdate, demoTheme, demoMood, demoOnline };
     }
     return null;
   }
@@ -1523,7 +1525,22 @@
       window.dotSetTheme(route.demoTheme);
     }
     if (route.demoUpdate) {
-      window.dotSetUpdateAvailable(true, '1.2.0');
+      window.dotSetUpdateAvailable(true, '1.9.1');
+    }
+    if (route.demoMood) {
+      const parsedDemo = parseMoodInput(route.demoMood);
+      if (parsedDemo.ok) {
+        state.partnerMood = {
+          enabled: true,
+          value: parsedDemo.value,
+          label: findPresetLabel(parsedDemo.value),
+          updatedAt: Date.now(),
+        };
+      }
+    }
+    if (route.demoOnline) {
+      state.connected = true;
+      state.partnerOnline = true;
     }
     setupBroadcastChannel(route.room);
     renderWidget();

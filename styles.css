@@ -263,24 +263,54 @@ body {
   z-index: 1;
 }
 
-/* Top-left: Partner online status green/gray dot */
-.online-dot {
+/* Right-side vertical dot rail: online (green) · mood toggle (gray) · update (yellow) */
+.side-dots {
   position: absolute;
-  top: 11px;
-  left: 11px;
+  right: 3px;
+  top: 54%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 6;
+}
+
+.side-dot-slot {
+  width: 14px;
+  height: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: height 0.24s ease, opacity 0.24s ease;
+}
+
+.side-dot-slot.update-slot {
+  height: 0;
+  opacity: 0;
+  overflow: visible;
+}
+
+.lamp-widget[data-update="true"] .side-dot-slot.update-slot {
+  height: 12px;
+  opacity: 1;
+}
+
+/* Online status green/gray dot */
+.online-dot {
   width: 6.5px;
   height: 6.5px;
   border-radius: 50%;
   background: var(--connecting);
   transition: background 0.35s ease, box-shadow 0.35s ease;
   animation: online-connecting 1.8s ease-in-out infinite;
-  pointer-events: none;
-  z-index: 5;
 }
 
 .lamp-widget[data-connected="true"][data-online="true"] .online-dot {
   background: var(--online);
-  box-shadow: 0 0 0 2.5px rgba(76, 175, 106, 0.2);
+  box-shadow: 0 0 0 2.2px rgba(76, 175, 106, 0.2);
   animation: none;
 }
 
@@ -300,21 +330,16 @@ body {
   }
 }
 
-/* Bottom-left: Yellow dot when a new hot-update is ready */
+/* Yellow dot when a new hot-update is ready */
 .update-dot {
-  position: absolute;
-  bottom: 11px;
-  left: 11px;
   width: 6.5px;
   height: 6.5px;
   border-radius: 50%;
   background: var(--amber);
-  box-shadow: 0 0 0 2px var(--surface), 0 0 7px var(--amber-glow);
+  box-shadow: 0 0 0 1.8px var(--surface), 0 0 7px var(--amber-glow);
   opacity: 0;
   transform: scale(0.4);
   transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
-  pointer-events: none;
-  z-index: 5;
 }
 
 .lamp-widget[data-update="true"] .update-dot {
@@ -326,20 +351,17 @@ body {
 @keyframes update-breathe {
   0%,
   100% {
-    box-shadow: 0 0 0 2px var(--surface), 0 0 5px rgba(234, 178, 56, 0.28);
+    box-shadow: 0 0 0 1.8px var(--surface), 0 0 5px rgba(234, 178, 56, 0.28);
   }
   50% {
-    box-shadow: 0 0 0 2px var(--surface), 0 0 11px rgba(234, 178, 56, 0.6);
+    box-shadow: 0 0 0 1.8px var(--surface), 0 0 10px rgba(234, 178, 56, 0.6);
   }
 }
 
-/* Bottom-right: Gray dot button to toggle my mood emoji ON / OFF */
+/* Gray dot button to toggle my mood emoji ON / OFF */
 .mood-toggle-btn {
-  position: absolute;
-  bottom: 4px;
-  right: 4px;
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -348,7 +370,6 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  z-index: 6;
   outline: none;
 }
 
@@ -395,7 +416,7 @@ body {
   line-height: 1;
   color: var(--ink);
   pointer-events: none;
-  z-index: 6;
+  z-index: 7;
   transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
 }
 
@@ -1091,35 +1112,36 @@ body.is-native-widget .orb-stage::before {
   height: 72px;
 }
 
-body.is-native-widget .online-dot {
-  top: 10px;
-  left: 10px;
-  width: 6px;
-  height: 6px;
+body.is-native-widget .side-dots {
+  right: 2px;
+  top: 56%;
+  gap: 0;
 }
 
-body.is-native-widget .update-dot {
-  bottom: 10px;
-  left: 10px;
-  width: 6px;
-  height: 6px;
+body.is-native-widget .side-dot-slot {
+  width: 12px;
+  height: 11px;
+}
+
+body.is-native-widget .lamp-widget[data-update="true"] .side-dot-slot.update-slot {
+  height: 11px;
+}
+
+body.is-native-widget .online-dot,
+body.is-native-widget .update-dot,
+body.is-native-widget .mood-toggle-dot {
+  width: 5.5px;
+  height: 5.5px;
 }
 
 body.is-native-widget .mood-toggle-btn {
-  bottom: 3px;
-  right: 3px;
-  width: 20px;
-  height: 20px;
-}
-
-body.is-native-widget .mood-toggle-dot {
-  width: 6px;
-  height: 6px;
+  width: 12px;
+  height: 13px;
 }
 
 body.is-native-widget .mood-badge {
   top: -5px;
-  right: -5px;
+  right: -4px;
   min-width: 19px;
   height: 19px;
   font-size: 11px;
@@ -1129,7 +1151,7 @@ body.is-native-widget .mood-badge.is-text {
   height: 16px;
   padding: 0 4px;
   top: -4px;
-  right: -6px;
+  right: -5px;
   font-size: 8px;
 }
 
@@ -1139,14 +1161,14 @@ body.is-native-widget .btn-label {
 
 body.is-native-widget .top-stat {
   top: 5px;
-  left: 20px;
-  right: 20px;
+  left: 12px;
+  right: 16px;
   font-size: 9px;
 }
 
 body.is-native-widget .whisper-text {
   bottom: 5px;
-  left: 20px;
-  right: 20px;
+  left: 12px;
+  right: 16px;
   font-size: 9px;
 }

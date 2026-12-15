@@ -60,22 +60,24 @@
           <!-- Warm radiating light particles canvas -->
           <canvas class="aura-canvas" id="aura-canvas" aria-hidden="true"></canvas>
 
-          <!-- Top-left: Partner online status green/gray dot -->
-          <span class="online-dot" id="online-dot" title="连接中" aria-hidden="true"></span>
-
-          <!-- Bottom-left: Yellow update available dot (hidden unless an update is ready) -->
-          <span class="update-dot" id="update-dot" title="发现新版本，右键菜单可升级" aria-hidden="true"></span>
-
-          <!-- Bottom-right: Gray dot toggle to turn my mood emoji status ON / OFF -->
-          <button
-            id="mood-toggle-btn"
-            class="mood-toggle-btn"
-            type="button"
-            title="点击开/关我的心情状态（右键切换心情）"
-            aria-label="开/关心情状态"
-          >
-            <span class="mood-toggle-dot" aria-hidden="true"></span>
-          </button>
+          <!-- Right-side vertical dot rail: online (green) · mood toggle (gray) · update (yellow) -->
+          <div class="side-dots" aria-label="状态指示">
+            <span class="side-dot-slot">
+              <span class="online-dot" id="online-dot" title="连接中" aria-hidden="true"></span>
+            </span>
+            <button
+              id="mood-toggle-btn"
+              class="mood-toggle-btn"
+              type="button"
+              title="点击开/关我的心情状态（右键切换心情）"
+              aria-label="开/关心情状态"
+            >
+              <span class="mood-toggle-dot" aria-hidden="true"></span>
+            </button>
+            <span class="side-dot-slot update-slot">
+              <span class="update-dot" id="update-dot" title="发现新版本，右键菜单可升级" aria-hidden="true"></span>
+            </span>
+          </div>
 
           <!-- Hover-only sent count above the button -->
           <span class="top-stat" id="top-stat"></span>
