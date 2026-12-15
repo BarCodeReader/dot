@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.10.1';
+  const APP_VERSION = '1.11.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -9,6 +9,23 @@
   const MAX_STORED_PINGS = 200;
   const SESSION_GAP_MS = 5 * 60 * 1000; // 5 minutes separates click sessions
   const TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // UTC+8 (Beijing Time) daily boundary
+  const RECV_ANIM_KEY = 'jkcp_recv_theme_anim';
+  const LIVE_PING_WINDOW_MS = 90 * 1000; // Only replay partner theme animation for real-time pings
+
+  // Partner-theme "guest stage": temporarily borrow the partner's theme for one animation, then restore mine
+  let guestTheme = '';
+  let guestTimer = null;
+
+  function loadReceiveThemeAnim() {
+    if (typeof window.__DOT_RECV_THEME_ANIM__ === 'boolean') {
+      return window.__DOT_RECV_THEME_ANIM__;
+    }
+    try {
+      return localStorage.getItem(RECV_ANIM_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  }
 
   const MOOD_PRESETS = [
     { id: 'happy', emoji: '😊', name: '开心' },
@@ -452,6 +469,109 @@
     flashWhisper(`我的心情 · ${fallbackVal}`);
   };
 
+  window.dotSetReceiveThemeAnim = (enabled) => {
+    state.receiveThemeAnim = Boolean(enabled);
+    try {
+      localStorage.setItem(RECV_ANIM_KEY, state.receiveThemeAnim ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    renderWidget();
+    flashWhisper(state.receiveThemeAnim ? '已开启 TA 的主题动画' : '已关闭 TA 的主题动画');
+  };
+
+  // ---------------- Partner Theme Animation Relay ----------------
+  function triggerThemeAnimation(themeId) {
+    switch (themeId) {
+      case 'calico':
+        calicoRenderer?.triggerHappy();
+        break;
+      case 'luck':
+        luckRenderer?.triggerSpin();
+        break;
+      case 'dj':
+        djRenderer?.triggerScratch();
+        break;
+      case 'tennis':
+        tennisRenderer?.triggerHit();
+        break;
+      case 'rainbow':
+        rainbowRenderer?.triggerBloom();
+        break;
+      case 'heart':
+        heartRenderer?.triggerCharge();
+        break;
+      case 'sunset':
+        sunsetRenderer?.triggerStory();
+        break;
+      default:
+        break;
+    }
+  }
+
+  function isThemeAnimating(themeId) {
+    const now = performance.now();
+    switch (themeId) {
+      case 'calico':
+        return Boolean(calicoRenderer && calicoRenderer.happyTick > 0);
+      case 'luck':
+        return Boolean(luckRenderer && luckRenderer.isAnimating);
+      case 'dj':
+        return Boolean(djRenderer && djRenderer.scratchActive);
+      case 'tennis':
+        return Boolean(tennisRenderer && tennisRenderer.isAnimating);
+      case 'rainbow':
+        return Boolean(rainbowRenderer && rainbowRenderer.flashUntil > now);
+      case 'heart':
+        return Boolean(heartRenderer && heartRenderer.isAnimating);
+      case 'sunset':
+        return Boolean(sunsetRenderer && sunsetRenderer.isPlaying);
+      default:
+        return false;
+    }
+  }
+
+  function playPartnerThemeAnimation(themeId) {
+    if (!state.receiveThemeAnim) return;
+    if (!themeId || themeId === 'minimal') return;
+    if (!getAvailableThemes().some((t) => t.id === themeId)) return;
+    if (guestTheme) return; // Non-interruptible: an incoming partner animation is already playing
+
+    if (themeId === state.theme) {
+      triggerThemeAnimation(themeId);
+      return;
+    }
+
+    guestTheme = themeId;
+    renderWidget();
+
+    requestAnimationFrame(() => {
+      triggerThemeAnimation(themeId);
+      const startedAt = Date.now();
+      const minShowMs = 1000;
+      const holdMs = themeId === 'sunset' ? 3600 : 900;
+      let idleSince = 0;
+
+      clearInterval(guestTimer);
+      guestTimer = setInterval(() => {
+        const nowMs = Date.now();
+        const elapsed = nowMs - startedAt;
+        if (isThemeAnimating(themeId)) {
+          idleSince = 0;
+        } else if (!idleSince) {
+          idleSince = nowMs;
+        }
+        const finished = elapsed >= minShowMs && idleSince > 0 && nowMs - idleSince >= holdMs;
+        if (finished || elapsed > 20000) {
+          clearInterval(guestTimer);
+          guestTimer = null;
+          guestTheme = '';
+          renderWidget();
+        }
+      }, 150);
+    });
+  }
+
   window.dotBeforeQuit = () => {
     if (activeRoute) {
       publishPresence(false);
@@ -475,6 +595,7 @@
         myMood: { ...state.myMood },
         partnerMood: { ...state.partnerMood },
         moodPresets: MOOD_PRESETS,
+        receiveThemeAnim: state.receiveThemeAnim,
       });
     } catch {
       // Running in regular browser
@@ -483,6 +604,7 @@
 
   let state = {
     theme: loadInitialTheme(),
+    receiveThemeAnim: loadReceiveThemeAnim(),
     updateAvailable: false,
     remoteVersion: '',
     connected: false,
@@ -783,7 +905,9 @@
   }
 
   function renderWidget() {
-    els.lampWidget.dataset.theme = state.theme;
+    const activeTheme = guestTheme || state.theme;
+    els.lampWidget.dataset.theme = activeTheme;
+    els.lampWidget.classList.toggle('is-guest-theme', Boolean(guestTheme));
     els.lampWidget.dataset.unread = String(state.hasUnread);
     els.lampWidget.dataset.update = String(state.updateAvailable);
     els.lampWidget.dataset.connected = String(state.connected);
@@ -819,7 +943,7 @@
 
     if (calicoRenderer) {
       calicoRenderer.setState({
-        active: state.theme === 'calico',
+        active: activeTheme === 'calico',
         online: state.connected && state.partnerOnline,
         unread: state.hasUnread,
       });
@@ -827,13 +951,13 @@
 
     if (luckRenderer) {
       luckRenderer.setState({
-        active: state.theme === 'luck',
+        active: activeTheme === 'luck',
       });
     }
 
     if (djRenderer) {
       djRenderer.setState({
-        active: state.theme === 'dj',
+        active: activeTheme === 'dj',
         online: state.connected && state.partnerOnline,
         unread: state.hasUnread,
       });
@@ -841,26 +965,26 @@
 
     if (tennisRenderer) {
       tennisRenderer.setState({
-        active: state.theme === 'tennis',
+        active: activeTheme === 'tennis',
       });
     }
 
     if (rainbowRenderer) {
       rainbowRenderer.setState({
-        active: state.theme === 'rainbow',
+        active: activeTheme === 'rainbow',
         unread: state.hasUnread,
       });
     }
 
     if (heartRenderer) {
       heartRenderer.setState({
-        active: state.theme === 'heart',
+        active: activeTheme === 'heart',
       });
     }
 
     if (sunsetRenderer) {
       sunsetRenderer.setState({
-        active: state.theme === 'sunset',
+        active: activeTheme === 'sunset',
       });
     }
 
@@ -1012,6 +1136,12 @@
     recomputeUnread();
     spawnRipple(msg.isReply ? 'resonance' : 'received');
 
+    // Real-time only: replay the partner's theme animation on my Dot (never for stale/offline backlog)
+    const isLive = Math.abs(Date.now() - ts) <= LIVE_PING_WINDOW_MS;
+    if (isLive && typeof msg.theme === 'string') {
+      playPartnerThemeAnimation(msg.theme);
+    }
+
     // Idempotently persist incoming ping to Supabase / local history too
     window.DotHistorySync?.recordPing({
       room: activeRoute.room,
@@ -1102,6 +1232,7 @@
       sentToday: state.myState.sentToday,
       totalSent: state.myState.totalSent,
       isReply: wasReplying,
+      theme: state.theme,
     };
     seenMsgIds.add(pingPayload.id);
 

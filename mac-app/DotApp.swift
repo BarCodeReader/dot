@@ -8,6 +8,7 @@ enum Prefs {
     static let urlKey = "DotWidgetURL"
     static let themeKey = "DotWidgetTheme"
     static let moodKey = "DotWidgetMyMood"
+    static let recvThemeAnimKey = "DotWidgetRecvThemeAnim"
     static let originXKey = "DotWindowOriginX"
     static let originYKey = "DotWindowOriginY"
     static let defaultDemoURL = "dot://local/index.html#room=mac_preview_01&role=a"
@@ -16,6 +17,11 @@ enum Prefs {
     static var savedTheme: String {
         get { UserDefaults.standard.string(forKey: themeKey) ?? "minimal" }
         set { UserDefaults.standard.set(newValue, forKey: themeKey) }
+    }
+
+    static var receiveThemeAnim: Bool {
+        get { UserDefaults.standard.object(forKey: recvThemeAnimKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: recvThemeAnimKey) }
     }
 
     static var savedMoodJSON: String? {
@@ -458,6 +464,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var partnerMoodEnabled = false
     private var partnerMoodValue = ""
     private var partnerMoodLabel = ""
+    private var receiveThemeAnim = Prefs.receiveThemeAnim
     private var moodPresets: [(emoji: String, name: String)] = [
         ("😊", "开心"),
         ("😠", "生气"),
@@ -737,6 +744,11 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         themeMenuItem.submenu = themeSubmenu
         menu.addItem(themeMenuItem)
 
+        let recvAnimItem = NSMenuItem(title: "同步播放 TA 的主题动画", action: #selector(toggleReceiveThemeAnim), keyEquivalent: "")
+        recvAnimItem.target = self
+        recvAnimItem.state = receiveThemeAnim ? .on : .off
+        menu.addItem(recvAnimItem)
+
         let toggleTitle = isWidgetVisible ? "隐藏浮窗（⌃⌥D 呼出/隐藏）" : "显示浮窗（⌃⌥D 呼出/隐藏）"
         let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(toggleWidgetVisibility), keyEquivalent: "")
         toggleItem.target = self
@@ -808,6 +820,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
            (try? JSONSerialization.jsonObject(with: data)) != nil {
             initMoodScript = "window.__DOT_INITIAL_MOOD__ = \(savedMood);"
         }
+        initMoodScript += " window.__DOT_RECV_THEME_ANIM__ = \(receiveThemeAnim ? "true" : "false");"
         let injectFlag = WKUserScript(
             source: """
             window.__DOT_NATIVE_WIDGET__ = true;
@@ -895,6 +908,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             if !parsed.isEmpty {
                 availableThemes = parsed
             }
+        }
+        if let recv = body["receiveThemeAnim"] as? Bool {
+            receiveThemeAnim = recv
+            Prefs.receiveThemeAnim = recv
         }
         if let rawMyMood = body["myMood"] as? [String: Any] {
             myMoodEnabled = (rawMyMood["enabled"] as? Bool) ?? false
@@ -1191,6 +1208,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                 }
             }
         }
+    }
+
+    @objc private func toggleReceiveThemeAnim() {
+        let next = !receiveThemeAnim
+        receiveThemeAnim = next
+        Prefs.receiveThemeAnim = next
+        webView.evaluateJavaScript("window.dotSetReceiveThemeAnim?.(\(next ? "true" : "false"));", completionHandler: nil)
     }
 
     @objc private func selectThemeMenuItem(_ sender: NSMenuItem) {
