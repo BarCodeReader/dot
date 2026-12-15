@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.11.0';
+  const APP_VERSION = '1.11.1';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -10,6 +10,18 @@
   const SESSION_GAP_MS = 5 * 60 * 1000; // 5 minutes separates click sessions
   const TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // UTC+8 (Beijing Time) daily boundary
   const RECV_ANIM_KEY = 'jkcp_recv_theme_anim';
+  const SHOW_PARTNER_MOOD_KEY = 'jkcp_show_partner_mood';
+
+  function loadShowPartnerMood() {
+    if (typeof window.__DOT_SHOW_PARTNER_MOOD__ === 'boolean') {
+      return window.__DOT_SHOW_PARTNER_MOOD__;
+    }
+    try {
+      return localStorage.getItem(SHOW_PARTNER_MOOD_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  }
   const LIVE_PING_WINDOW_MS = 90 * 1000; // Only replay partner theme animation for real-time pings
 
   // Partner-theme "guest stage": temporarily borrow the partner's theme for one animation, then restore mine
@@ -469,6 +481,17 @@
     flashWhisper(`我的心情 · ${fallbackVal}`);
   };
 
+  window.dotSetShowPartnerMood = (enabled) => {
+    state.showPartnerMood = Boolean(enabled);
+    try {
+      localStorage.setItem(SHOW_PARTNER_MOOD_KEY, state.showPartnerMood ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    renderWidget();
+    flashWhisper(state.showPartnerMood ? '已显示 TA 的心情' : '已隐藏 TA 的心情');
+  };
+
   window.dotSetReceiveThemeAnim = (enabled) => {
     state.receiveThemeAnim = Boolean(enabled);
     try {
@@ -596,6 +619,7 @@
         partnerMood: { ...state.partnerMood },
         moodPresets: MOOD_PRESETS,
         receiveThemeAnim: state.receiveThemeAnim,
+        showPartnerMood: state.showPartnerMood,
       });
     } catch {
       // Running in regular browser
@@ -605,6 +629,7 @@
   let state = {
     theme: loadInitialTheme(),
     receiveThemeAnim: loadReceiveThemeAnim(),
+    showPartnerMood: loadShowPartnerMood(),
     updateAvailable: false,
     remoteVersion: '',
     connected: false,
@@ -929,7 +954,7 @@
     }
 
     if (els.moodBadge) {
-      if (state.partnerMood.enabled && state.partnerMood.value) {
+      if (state.showPartnerMood && state.partnerMood.enabled && state.partnerMood.value) {
         const isText = /^[\x20-\x7E]+$/.test(state.partnerMood.value);
         els.moodBadge.textContent = state.partnerMood.value;
         els.moodBadge.classList.toggle('is-text', isText);

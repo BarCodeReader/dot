@@ -9,6 +9,12 @@ enum Prefs {
     static let themeKey = "DotWidgetTheme"
     static let moodKey = "DotWidgetMyMood"
     static let recvThemeAnimKey = "DotWidgetRecvThemeAnim"
+    static let showPartnerMoodKey = "DotWidgetShowPartnerMood"
+
+    static var showPartnerMood: Bool {
+        get { UserDefaults.standard.object(forKey: showPartnerMoodKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: showPartnerMoodKey) }
+    }
     static let originXKey = "DotWindowOriginX"
     static let originYKey = "DotWindowOriginY"
     static let defaultDemoURL = "dot://local/index.html#room=mac_preview_01&role=a"
@@ -465,6 +471,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var partnerMoodValue = ""
     private var partnerMoodLabel = ""
     private var receiveThemeAnim = Prefs.receiveThemeAnim
+    private var showPartnerMood = Prefs.showPartnerMood
     private var moodPresets: [(emoji: String, name: String)] = [
         ("😊", "开心"),
         ("😠", "生气"),
@@ -680,7 +687,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             menu.addItem(unreadNote)
         }
 
-        if partnerMoodEnabled && !partnerMoodValue.isEmpty {
+        if showPartnerMood && partnerMoodEnabled && !partnerMoodValue.isEmpty {
             let suffix = (!partnerMoodLabel.isEmpty && partnerMoodLabel != partnerMoodValue)
                 ? " \(partnerMoodLabel)"
                 : ""
@@ -728,6 +735,11 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         clearMoodItem.target = self
         clearMoodItem.state = myMoodEnabled ? .off : .on
         moodSubmenu.addItem(clearMoodItem)
+        moodSubmenu.addItem(.separator())
+        let showPartnerItem = NSMenuItem(title: "显示 TA 的心情", action: #selector(toggleShowPartnerMood), keyEquivalent: "")
+        showPartnerItem.target = self
+        showPartnerItem.state = showPartnerMood ? .on : .off
+        moodSubmenu.addItem(showPartnerItem)
         moodMenuItem.submenu = moodSubmenu
         menu.addItem(moodMenuItem)
 
@@ -821,6 +833,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             initMoodScript = "window.__DOT_INITIAL_MOOD__ = \(savedMood);"
         }
         initMoodScript += " window.__DOT_RECV_THEME_ANIM__ = \(receiveThemeAnim ? "true" : "false");"
+        initMoodScript += " window.__DOT_SHOW_PARTNER_MOOD__ = \(showPartnerMood ? "true" : "false");"
         let injectFlag = WKUserScript(
             source: """
             window.__DOT_NATIVE_WIDGET__ = true;
@@ -908,6 +921,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             if !parsed.isEmpty {
                 availableThemes = parsed
             }
+        }
+        if let showMood = body["showPartnerMood"] as? Bool {
+            showPartnerMood = showMood
+            Prefs.showPartnerMood = showMood
         }
         if let recv = body["receiveThemeAnim"] as? Bool {
             receiveThemeAnim = recv
@@ -1208,6 +1225,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                 }
             }
         }
+    }
+
+    @objc private func toggleShowPartnerMood() {
+        let next = !showPartnerMood
+        showPartnerMood = next
+        Prefs.showPartnerMood = next
+        webView.evaluateJavaScript("window.dotSetShowPartnerMood?.(\(next ? "true" : "false"));", completionHandler: nil)
     }
 
     @objc private func toggleReceiveThemeAnim() {

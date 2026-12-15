@@ -1,5 +1,5 @@
 {
-  "version": "1.11.0",
+  "version": "1.11.1",
   "files": [
     "index.html",
     "styles.css",
@@ -8,5 +8,5 @@
     "supabase-config.js",
     "supabase-sync.js"
   ],
-  "notes": "新增主题动画同步：你点击时，对方 Dot 会临时借用你的主题实时播放一次动画，播完自动切回 TA 自己的皮肤（右键可关闭）"
+  "notes": "「显示 TA 的心情」改为可选项（右键 → 我的心情 → 显示 TA 的心情），不再强制显示"
 }
