@@ -263,13 +263,50 @@ body {
   z-index: 1;
 }
 
-/* Yellow dot on top-left when a new hot-update is ready */
+/* Top-left: Partner online status green/gray dot */
+.online-dot {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--connecting);
+  transition: background 0.35s ease, box-shadow 0.35s ease;
+  animation: online-connecting 1.8s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.lamp-widget[data-connected="true"][data-online="true"] .online-dot {
+  background: var(--online);
+  box-shadow: 0 0 0 2.5px rgba(76, 175, 106, 0.2);
+  animation: none;
+}
+
+.lamp-widget[data-connected="true"][data-online="false"] .online-dot {
+  background: var(--offline);
+  box-shadow: none;
+  animation: none;
+}
+
+@keyframes online-connecting {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Bottom-left: Yellow dot when a new hot-update is ready */
 .update-dot {
   position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 7px;
-  height: 7px;
+  bottom: 11px;
+  left: 11px;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 50%;
   background: var(--amber);
   box-shadow: 0 0 0 2px var(--surface), 0 0 7px var(--amber-glow);
@@ -294,6 +331,87 @@ body {
   50% {
     box-shadow: 0 0 0 2px var(--surface), 0 0 11px rgba(234, 178, 56, 0.6);
   }
+}
+
+/* Bottom-right: Gray dot button to toggle my mood emoji ON / OFF */
+.mood-toggle-btn {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 6;
+  outline: none;
+}
+
+.mood-toggle-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: #d0cdc6;
+  border: 1.2px solid rgba(112, 109, 102, 0.32);
+  transition: background 0.22s ease, border-color 0.22s ease, transform 0.16s ease, box-shadow 0.22s ease;
+}
+
+.lamp-widget[data-my-mood="true"] .mood-toggle-dot {
+  background: #8a8780;
+  border-color: #8a8780;
+  box-shadow: 0 0 0 2px rgba(138, 135, 128, 0.16);
+}
+
+.mood-toggle-btn:hover .mood-toggle-dot {
+  transform: scale(1.25);
+  border-color: #706d66;
+}
+
+.mood-toggle-btn:active .mood-toggle-dot {
+  transform: scale(0.9);
+}
+
+/* Top-right of circular button: Partner mood emoji or 1-5 char custom text badge */
+.mood-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 21px;
+  height: 21px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(255, 253, 249, 0.96);
+  border: 1px solid rgba(38, 35, 30, 0.08);
+  box-shadow: 0 2px 7px rgba(32, 30, 26, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--ink);
+  pointer-events: none;
+  z-index: 6;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+}
+
+.mood-badge.is-text {
+  height: 17px;
+  min-width: 22px;
+  max-width: 48px;
+  padding: 0 5px;
+  top: -4px;
+  right: -7px;
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pip-trigger {
@@ -398,6 +516,7 @@ body {
   cursor: pointer;
   outline: none;
   padding: 0;
+  overflow: visible;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -749,7 +868,8 @@ body.is-native-widget .lamp-widget[data-unread="true"] .miss-btn.is-native-hover
 body:not(.is-native-widget) .lamp-widget:hover .top-stat:not(:empty),
 body:not(.is-native-widget) .lamp-widget:hover .whisper-text:not(:empty),
 body.is-native-widget .lamp-widget.is-widget-hover .top-stat:not(:empty),
-body.is-native-widget .lamp-widget.is-widget-hover .whisper-text:not(:empty) {
+body.is-native-widget .lamp-widget.is-widget-hover .whisper-text:not(:empty),
+.lamp-widget.show-whisper .whisper-text:not(:empty) {
   opacity: 0.85;
   transform: translateY(0);
 }
@@ -918,7 +1038,7 @@ body.is-native-widget .lamp-widget {
 }
 
 body.is-native-widget .lamp-widget[data-unread="true"] {
-  border-color: rgba(229, 91, 91, 0.24);
+  border-color: var(--warm-border);
 }
 
 body.is-native-widget .orb-stage {
@@ -971,11 +1091,46 @@ body.is-native-widget .orb-stage::before {
   height: 72px;
 }
 
+body.is-native-widget .online-dot {
+  top: 10px;
+  left: 10px;
+  width: 6px;
+  height: 6px;
+}
+
 body.is-native-widget .update-dot {
-  top: 6px;
-  left: 6px;
-  width: 6.5px;
-  height: 6.5px;
+  bottom: 10px;
+  left: 10px;
+  width: 6px;
+  height: 6px;
+}
+
+body.is-native-widget .mood-toggle-btn {
+  bottom: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+}
+
+body.is-native-widget .mood-toggle-dot {
+  width: 6px;
+  height: 6px;
+}
+
+body.is-native-widget .mood-badge {
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  font-size: 11px;
+}
+
+body.is-native-widget .mood-badge.is-text {
+  height: 16px;
+  padding: 0 4px;
+  top: -4px;
+  right: -6px;
+  font-size: 8px;
 }
 
 body.is-native-widget .btn-label {
@@ -984,14 +1139,14 @@ body.is-native-widget .btn-label {
 
 body.is-native-widget .top-stat {
   top: 5px;
-  left: 6px;
-  right: 6px;
+  left: 20px;
+  right: 20px;
   font-size: 9px;
 }
 
 body.is-native-widget .whisper-text {
   bottom: 5px;
-  left: 6px;
-  right: 6px;
+  left: 20px;
+  right: 20px;
   font-size: 9px;
 }

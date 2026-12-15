@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.8.2';
+  const APP_VERSION = '1.9.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -9,6 +9,15 @@
   const MAX_STORED_PINGS = 200;
   const SESSION_GAP_MS = 5 * 60 * 1000; // 5 minutes separates click sessions
   const TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // UTC+8 (Beijing Time) daily boundary
+
+  const MOOD_PRESETS = [
+    { id: 'happy', emoji: '😊', name: '开心' },
+    { id: 'angry', emoji: '😠', name: '生气' },
+    { id: 'annoyed', emoji: '😣', name: '烦恼' },
+    { id: 'eating', emoji: '🍚', name: '吃饭' },
+    { id: 'meeting', emoji: '💼', name: '开会' },
+    { id: 'bliss', emoji: '🥰', name: '幸福' },
+  ];
 
   // ---------------- DOM References ----------------
   const els = {
@@ -24,7 +33,9 @@
     widgetHost: document.getElementById('widget-host'),
     lampWidget: document.getElementById('lamp-widget'),
     auraCanvas: document.getElementById('aura-canvas'),
+    onlineDot: document.getElementById('online-dot'),
     updateDot: document.getElementById('update-dot'),
+    moodToggleBtn: document.getElementById('mood-toggle-btn'),
     topStat: document.getElementById('top-stat'),
     pipBtn: document.getElementById('pip-btn'),
     rippleLayer: document.getElementById('ripple-layer'),
@@ -35,11 +46,13 @@
     tennisCanvas: document.getElementById('tennis-canvas'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
+    moodBadge: document.getElementById('mood-badge'),
     btnLabel: document.getElementById('btn-label'),
     whisperText: document.getElementById('whisper-text'),
 
     pipPlaceholder: document.getElementById('pip-placeholder'),
     pipReturnBtn: document.getElementById('pip-return-btn'),
+    pickMoodBtn: document.getElementById('pick-mood-btn'),
     openCalendarBtn: document.getElementById('open-calendar-btn'),
     toggleThemeBtn: document.getElementById('toggle-theme-btn'),
     copyPartnerBtn: document.getElementById('copy-partner-btn'),
@@ -324,6 +337,106 @@
     renderWidget();
   };
 
+  let whisperOverride = '';
+  let whisperTimer = null;
+
+  function flashWhisper(msg, durationMs = 1700) {
+    whisperOverride = msg || '';
+    clearTimeout(whisperTimer);
+    if (!whisperOverride) {
+      els.lampWidget.classList.remove('show-whisper');
+      els.whisperText.textContent = buildFooterStats();
+      return;
+    }
+    els.whisperText.textContent = whisperOverride;
+    els.lampWidget.classList.add('show-whisper');
+    whisperTimer = setTimeout(() => {
+      whisperOverride = '';
+      els.lampWidget.classList.remove('show-whisper');
+      els.whisperText.textContent = buildFooterStats();
+    }, durationMs);
+  }
+
+  function splitGraphemes(str) {
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      const seg = new Intl.Segmenter('en', { granularity: 'grapheme' });
+      return Array.from(seg.segment(str), (s) => s.segment);
+    }
+    return Array.from(str);
+  }
+
+  function parseMoodInput(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) {
+      return { ok: false, error: '请输入 1 个 Emoji 或最多 5 个英文字符' };
+    }
+    if (/^[\x20-\x7E]+$/.test(trimmed)) {
+      if (trimmed.length <= 5 && /^[A-Za-z0-9!?.~+\-_@#*&' ]{1,5}$/.test(trimmed)) {
+        return { ok: true, value: trimmed, isText: true };
+      }
+      return { ok: false, error: '自定义英文最多 5 个字符' };
+    }
+    const graphemes = splitGraphemes(trimmed);
+    if (
+      graphemes.length === 1 &&
+      /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(graphemes[0])
+    ) {
+      return { ok: true, value: graphemes[0], isText: false };
+    }
+    return { ok: false, error: '请输入 1 个 Emoji 或最多 5 个英文字符' };
+  }
+
+  function findPresetLabel(value) {
+    const found = MOOD_PRESETS.find((p) => p.emoji === value);
+    return found ? found.name : value;
+  }
+
+  window.dotSetMood = (rawValue, customLabel = '') => {
+    const parsed = parseMoodInput(rawValue);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    state.myMood = {
+      enabled: true,
+      value: parsed.value,
+      label: customLabel || findPresetLabel(parsed.value),
+      updatedAt: Date.now(),
+    };
+    publishMyMood();
+    renderWidget();
+    flashWhisper(`我的心情 · ${parsed.value}`);
+    return { ok: true, value: parsed.value };
+  };
+
+  window.dotClearMood = () => {
+    state.myMood = {
+      ...state.myMood,
+      enabled: false,
+      updatedAt: Date.now(),
+    };
+    publishMyMood();
+    renderWidget();
+    flashWhisper('心情已关闭');
+  };
+
+  window.dotToggleMood = () => {
+    if (state.myMood.enabled) {
+      window.dotClearMood();
+      return;
+    }
+    const fallbackVal = parseMoodInput(state.myMood.value).ok ? state.myMood.value : '😊';
+    const fallbackLabel = state.myMood.label || findPresetLabel(fallbackVal);
+    state.myMood = {
+      enabled: true,
+      value: fallbackVal,
+      label: fallbackLabel,
+      updatedAt: Date.now(),
+    };
+    publishMyMood();
+    renderWidget();
+    flashWhisper(`我的心情 · ${fallbackVal}`);
+  };
+
   window.dotBeforeQuit = () => {
     if (activeRoute) {
       publishPresence(false);
@@ -344,6 +457,9 @@
         themes: getAvailableThemes(),
         version: APP_VERSION,
         stats: buildMenuStats(),
+        myMood: { ...state.myMood },
+        partnerMood: { ...state.partnerMood },
+        moodPresets: MOOD_PRESETS,
       });
     } catch {
       // Running in regular browser
@@ -357,6 +473,18 @@
     connected: false,
     transportLabel: '连接中',
     partnerOnline: false,
+    myMood: {
+      enabled: false,
+      value: '😊',
+      label: '开心',
+      updatedAt: 0,
+    },
+    partnerMood: {
+      enabled: false,
+      value: '',
+      label: '',
+      updatedAt: 0,
+    },
     myState: {
       day: todayStr(),
       sentToday: 0,
@@ -383,6 +511,62 @@
 
   function storageKey(room, role) {
     return `jkcp_state_${room}_${role}`;
+  }
+
+  function moodStorageKey(room, role) {
+    return `jkcp_mood_${room}_${role}`;
+  }
+
+  function normalizeMoodObj(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const enabled = Boolean(raw.enabled);
+    const parsed = parseMoodInput(raw.value);
+    const value = parsed.ok ? parsed.value : '';
+    const updatedAt = Number(raw.updatedAt || 0);
+    return {
+      enabled: enabled && Boolean(value),
+      value,
+      label: String(raw.label || (value ? findPresetLabel(value) : '')),
+      updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
+    };
+  }
+
+  function loadLocalMood(room, role) {
+    let best = null;
+    if (window.__DOT_INITIAL_MOOD__) {
+      const init = normalizeMoodObj(window.__DOT_INITIAL_MOOD__);
+      if (init && (init.value || init.updatedAt > 0)) {
+        best = init;
+      }
+    }
+    try {
+      const raw = localStorage.getItem(moodStorageKey(room, role));
+      if (raw) {
+        const parsed = normalizeMoodObj(JSON.parse(raw));
+        if (parsed && (!best || parsed.updatedAt >= best.updatedAt)) {
+          best = parsed;
+        }
+      }
+    } catch {
+      // Ignore corrupted localStorage
+    }
+    if (best) {
+      state.myMood = {
+        enabled: best.enabled,
+        value: best.value || '😊',
+        label: best.label || findPresetLabel(best.value || '😊'),
+        updatedAt: best.updatedAt,
+      };
+    }
+  }
+
+  function saveLocalMood() {
+    if (!activeRoute) return;
+    try {
+      localStorage.setItem(moodStorageKey(activeRoute.room, activeRoute.role), JSON.stringify(state.myMood));
+    } catch {
+      // Ignore storage quota issues
+    }
   }
 
   function loadLocalState(room, role) {
@@ -589,6 +773,34 @@
     els.lampWidget.dataset.update = String(state.updateAvailable);
     els.lampWidget.dataset.connected = String(state.connected);
     els.lampWidget.dataset.online = String(state.partnerOnline);
+    els.lampWidget.dataset.myMood = String(Boolean(state.myMood.enabled && state.myMood.value));
+
+    if (els.onlineDot) {
+      els.onlineDot.title = !state.connected
+        ? '连接中'
+        : state.partnerOnline
+          ? 'TA 在线'
+          : 'TA 离开中';
+    }
+
+    if (els.moodToggleBtn) {
+      els.moodToggleBtn.title = state.myMood.enabled && state.myMood.value
+        ? `我的心情：${state.myMood.value} ${state.myMood.label || ''}（点击关闭，右键切换）`.trim()
+        : `我的心情已关闭（点击开启 ${state.myMood.value || '😊'}，右键切换）`;
+    }
+
+    if (els.moodBadge) {
+      if (state.partnerMood.enabled && state.partnerMood.value) {
+        const isText = /^[\x20-\x7E]+$/.test(state.partnerMood.value);
+        els.moodBadge.textContent = state.partnerMood.value;
+        els.moodBadge.classList.toggle('is-text', isText);
+        els.moodBadge.classList.remove('hidden');
+      } else {
+        els.moodBadge.textContent = '';
+        els.moodBadge.classList.remove('is-text');
+        els.moodBadge.classList.add('hidden');
+      }
+    }
 
     if (calicoRenderer) {
       calicoRenderer.setState({
@@ -636,7 +848,7 @@
     }
 
     els.topStat.textContent = buildTopStats();
-    els.whisperText.textContent = buildFooterStats();
+    els.whisperText.textContent = whisperOverride || buildFooterStats();
     updateTabIndicator(state.hasUnread, state.connected && state.partnerOnline);
     notifyNativeHost();
   }
@@ -649,9 +861,45 @@
       probe: `${TOPIC_PREFIX}/${room}/probe`,
       myState: `${TOPIC_PREFIX}/${room}/state/${activeRoute.role}`,
       partnerState: `${TOPIC_PREFIX}/${room}/state/${activeRoute.partner}`,
+      myMood: `${TOPIC_PREFIX}/${room}/mood/${activeRoute.role}`,
+      partnerMood: `${TOPIC_PREFIX}/${room}/mood/${activeRoute.partner}`,
       myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
       partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
     };
+  }
+
+  function publishMyMood() {
+    saveLocalMood();
+    if (!activeRoute) return;
+    const payload = JSON.stringify(state.myMood);
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myMood, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'mood', from: activeRoute.role, data: state.myMood });
+    }
+  }
+
+  function handleIncomingMood(fromRole, rawData) {
+    const normalized = normalizeMoodObj(rawData);
+    if (!normalized) return;
+    if (fromRole === activeRoute.partner) {
+      if (normalized.updatedAt >= state.partnerMood.updatedAt || state.partnerMood.updatedAt === 0) {
+        state.partnerMood = normalized;
+        renderWidget();
+      }
+    } else if (fromRole === activeRoute.role) {
+      if (normalized.updatedAt > state.myMood.updatedAt) {
+        state.myMood = {
+          enabled: normalized.enabled,
+          value: normalized.value || state.myMood.value || '😊',
+          label: normalized.label || findPresetLabel(normalized.value || state.myMood.value || '😊'),
+          updatedAt: normalized.updatedAt,
+        };
+        saveLocalMood();
+        renderWidget();
+      }
+    }
   }
 
   function publishMyState() {
@@ -910,6 +1158,8 @@
         handleIncomingPing(msg.data);
       } else if (msg.type === 'state') {
         handleIncomingState(msg.from, msg.data);
+      } else if (msg.type === 'mood') {
+        handleIncomingMood(msg.from, msg.data);
       } else if (msg.type === 'presence' && msg.from === activeRoute.partner) {
         state.partnerOnline = Boolean(msg.online);
         renderWidget();
@@ -918,10 +1168,16 @@
         renderWidget();
         bcChannel.postMessage({ type: 'presence', from: activeRoute.role, online: true });
         bcChannel.postMessage({ type: 'state', from: activeRoute.role, data: state.myState });
+        if (state.myMood.updatedAt > 0) {
+          bcChannel.postMessage({ type: 'mood', from: activeRoute.role, data: state.myMood });
+        }
       }
     };
     bcChannel.postMessage({ type: 'who-is-there', from: activeRoute.role });
     bcChannel.postMessage({ type: 'presence', from: activeRoute.role, online: true });
+    if (state.myMood.updatedAt > 0) {
+      bcChannel.postMessage({ type: 'mood', from: activeRoute.role, data: state.myMood });
+    }
   }
 
   function connectMqtt() {
@@ -976,6 +1232,9 @@
         if (state.myState.lastPingTs > 0 || state.myState.lastSeenTs > 0) {
           publishMyState();
         }
+        if (state.myMood.updatedAt > 0) {
+          publishMyMood();
+        }
       });
     });
 
@@ -1000,6 +1259,10 @@
         handleIncomingState(activeRoute.partner, data);
       } else if (topic === topics.myState) {
         handleIncomingState(activeRoute.role, data);
+      } else if (topic === topics.partnerMood) {
+        handleIncomingMood(activeRoute.partner, data);
+      } else if (topic === topics.myMood) {
+        handleIncomingMood(activeRoute.role, data);
       } else if (topic === topics.partnerPresence) {
         if (data?.online) {
           if (data.clientId) partnerClientId = data.clientId;
@@ -1095,6 +1358,51 @@
     if (Date.now() < suppressClickUntil) return;
     sendMissYou();
   });
+
+  if (els.moodToggleBtn) {
+    els.moodToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (Date.now() < suppressClickUntil) return;
+      window.dotToggleMood();
+    });
+  }
+
+  if (els.pickMoodBtn) {
+    els.pickMoodBtn.addEventListener('click', () => {
+      const menuText = MOOD_PRESETS.map((p, idx) => `${idx + 1}:${p.emoji}${p.name}`).join('  ');
+      const current = state.myMood.enabled ? state.myMood.value : '';
+      const raw = window.prompt(
+        `设置我的心情（输入序号 1-6、1 个 Emoji 或最多 5 个英文字符；留空关闭）：\n${menuText}`,
+        current
+      );
+      if (raw === null) return;
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed === '0') {
+        window.dotClearMood();
+        showToast('已关闭我的心情');
+        return;
+      }
+      const presetIdx = Number(trimmed);
+      if (Number.isInteger(presetIdx) && presetIdx >= 1 && presetIdx <= MOOD_PRESETS.length) {
+        const chosen = MOOD_PRESETS[presetIdx - 1];
+        window.dotSetMood(chosen.emoji, chosen.name);
+        showToast(`我的心情：${chosen.emoji} ${chosen.name}`);
+        return;
+      }
+      const byName = MOOD_PRESETS.find((p) => p.name === trimmed);
+      if (byName) {
+        window.dotSetMood(byName.emoji, byName.name);
+        showToast(`我的心情：${byName.emoji} ${byName.name}`);
+        return;
+      }
+      const res = window.dotSetMood(trimmed);
+      if (res.ok) {
+        showToast(`我的心情：${res.value}`);
+      } else {
+        showToast(res.error);
+      }
+    });
+  }
 
   // Keyboard support (Space / Enter) when widget is focused
   els.pipBtn.addEventListener('click', () => {
@@ -1199,10 +1507,13 @@
     state.unreadLatestTs = 0;
     state.unreadFromOffline = false;
     state.latestPartnerSession = null;
+    state.partnerMood = { enabled: false, value: '', label: '', updatedAt: 0 };
+    state.myMood = { enabled: false, value: '😊', label: '开心', updatedAt: 0 };
     state.partnerState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, pings: [] };
     state.myState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, lastPartnerSession: null, pings: [] };
 
     loadLocalState(route.room, route.role);
+    loadLocalMood(route.room, route.role);
     startDayRolloverWatcher();
     window.DotHistorySync?.flushPending(route.room);
     if (state.myState.pings.length > 0) {

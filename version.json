@@ -1,5 +1,5 @@
 {
-  "version": "1.8.2",
+  "version": "1.9.0",
   "files": [
     "index.html",
     "styles.css",
@@ -8,5 +8,5 @@
     "supabase-config.js",
     "supabase-sync.js"
   ],
-  "notes": "浮窗按钮上下与右键菜单计数统一在东八区（UTC+8）每天 0:00 自动清零，与想念日历当日数据完全同步"
+  "notes": "新增心情状态 Emoji（支持 6 种预设与 1 Emoji / 5 英文字符自定义），恢复左上角在线绿点，右下角灰点一键开/关心情状态"
 }

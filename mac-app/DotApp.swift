@@ -7,6 +7,7 @@ import WebKit
 enum Prefs {
     static let urlKey = "DotWidgetURL"
     static let themeKey = "DotWidgetTheme"
+    static let moodKey = "DotWidgetMyMood"
     static let originXKey = "DotWindowOriginX"
     static let originYKey = "DotWindowOriginY"
     static let defaultDemoURL = "dot://local/index.html#room=mac_preview_01&role=a"
@@ -15,6 +16,17 @@ enum Prefs {
     static var savedTheme: String {
         get { UserDefaults.standard.string(forKey: themeKey) ?? "minimal" }
         set { UserDefaults.standard.set(newValue, forKey: themeKey) }
+    }
+
+    static var savedMoodJSON: String? {
+        get { UserDefaults.standard.string(forKey: moodKey) }
+        set {
+            if let v = newValue, !v.isEmpty {
+                UserDefaults.standard.set(v, forKey: moodKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: moodKey)
+            }
+        }
     }
 
     static var savedURL: String? {
@@ -439,6 +451,20 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("rainbow", "彩虹"),
         ("heart", "心动充能"),
     ]
+    private var myMoodEnabled = false
+    private var myMoodValue = "😊"
+    private var myMoodLabel = "开心"
+    private var partnerMoodEnabled = false
+    private var partnerMoodValue = ""
+    private var partnerMoodLabel = ""
+    private var moodPresets: [(emoji: String, name: String)] = [
+        ("😊", "开心"),
+        ("😠", "生气"),
+        ("😣", "烦恼"),
+        ("🍚", "吃饭"),
+        ("💼", "开会"),
+        ("🥰", "幸福"),
+    ]
     private var pendingUpdate: UpdateManifest?
     private var isUpdating = false
 
@@ -646,6 +672,15 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             menu.addItem(unreadNote)
         }
 
+        if partnerMoodEnabled && !partnerMoodValue.isEmpty {
+            let suffix = (!partnerMoodLabel.isEmpty && partnerMoodLabel != partnerMoodValue)
+                ? " \(partnerMoodLabel)"
+                : ""
+            let partnerMoodItem = NSMenuItem(title: "TA 的心情：\(partnerMoodValue)\(suffix)", action: nil, keyEquivalent: "")
+            partnerMoodItem.isEnabled = false
+            menu.addItem(partnerMoodItem)
+        }
+
         if let update = pendingUpdate {
             let upTitle = isUpdating ? "正在升级到 v\(update.version)…" : "⬆ 发现新版本 v\(update.version)（点击升级）"
             let upItem = NSMenuItem(title: upTitle, action: #selector(performHotUpdate), keyEquivalent: "")
@@ -659,6 +694,34 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         let calItem = NSMenuItem(title: "打开想念日历 ↗", action: #selector(openMemoryCalendar), keyEquivalent: "")
         calItem.target = self
         menu.addItem(calItem)
+
+        // My Mood submenu
+        let moodTitle = (myMoodEnabled && !myMoodValue.isEmpty) ? "我的心情（\(myMoodValue)）" : "我的心情（已关闭）"
+        let moodMenuItem = NSMenuItem(title: moodTitle, action: nil, keyEquivalent: "")
+        let moodSubmenu = NSMenu(title: "我的心情")
+        let isPresetActive = myMoodEnabled && moodPresets.contains(where: { $0.emoji == myMoodValue })
+        for preset in moodPresets {
+            let item = NSMenuItem(title: "\(preset.emoji) \(preset.name)", action: #selector(selectMoodPresetMenuItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = [preset.emoji, preset.name]
+            item.state = (myMoodEnabled && myMoodValue == preset.emoji) ? .on : .off
+            moodSubmenu.addItem(item)
+        }
+        moodSubmenu.addItem(.separator())
+        let customTitle = (myMoodEnabled && !isPresetActive && !myMoodValue.isEmpty)
+            ? "自定义（\(myMoodValue)）…"
+            : "自定义（1个Emoji或5英文字符）…"
+        let customMoodItem = NSMenuItem(title: customTitle, action: #selector(openCustomMoodPrompt), keyEquivalent: "")
+        customMoodItem.target = self
+        customMoodItem.state = (myMoodEnabled && !isPresetActive && !myMoodValue.isEmpty) ? .on : .off
+        moodSubmenu.addItem(customMoodItem)
+
+        let clearMoodItem = NSMenuItem(title: "关闭心情状态", action: #selector(clearMoodMenuItem), keyEquivalent: "")
+        clearMoodItem.target = self
+        clearMoodItem.state = myMoodEnabled ? .off : .on
+        moodSubmenu.addItem(clearMoodItem)
+        moodMenuItem.submenu = moodSubmenu
+        menu.addItem(moodMenuItem)
 
         // Theme submenu
         let themeMenuItem = NSMenuItem(title: "主题", action: nil, keyEquivalent: "")
@@ -738,10 +801,17 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         let config = WKWebViewConfiguration()
         let userContent = WKUserContentController()
         let escapedTheme = currentTheme.replacingOccurrences(of: "\"", with: "")
+        var initMoodScript = ""
+        if let savedMood = Prefs.savedMoodJSON,
+           let data = savedMood.data(using: .utf8),
+           (try? JSONSerialization.jsonObject(with: data)) != nil {
+            initMoodScript = "window.__DOT_INITIAL_MOOD__ = \(savedMood);"
+        }
         let injectFlag = WKUserScript(
             source: """
             window.__DOT_NATIVE_WIDGET__ = true;
             window.__DOT_INITIAL_THEME__ = "\(escapedTheme)";
+            \(initMoodScript)
             """,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
@@ -823,6 +893,31 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             }
             if !parsed.isEmpty {
                 availableThemes = parsed
+            }
+        }
+        if let rawMyMood = body["myMood"] as? [String: Any] {
+            myMoodEnabled = (rawMyMood["enabled"] as? Bool) ?? false
+            if let v = rawMyMood["value"] as? String, !v.isEmpty {
+                myMoodValue = v
+            }
+            myMoodLabel = (rawMyMood["label"] as? String) ?? ""
+            if let data = try? JSONSerialization.data(withJSONObject: rawMyMood),
+               let jsonStr = String(data: data, encoding: .utf8) {
+                Prefs.savedMoodJSON = jsonStr
+            }
+        }
+        if let rawPartnerMood = body["partnerMood"] as? [String: Any] {
+            partnerMoodEnabled = (rawPartnerMood["enabled"] as? Bool) ?? false
+            partnerMoodValue = (rawPartnerMood["value"] as? String) ?? ""
+            partnerMoodLabel = (rawPartnerMood["label"] as? String) ?? ""
+        }
+        if let rawPresets = body["moodPresets"] as? [[String: Any]] {
+            let parsed = rawPresets.compactMap { dict -> (String, String)? in
+                guard let emoji = dict["emoji"] as? String, let name = dict["name"] as? String else { return nil }
+                return (emoji, name)
+            }
+            if !parsed.isEmpty {
+                moodPresets = parsed
             }
         }
         updateStatusBarIcon()
@@ -1039,6 +1134,61 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             : "\(Prefs.updateBaseURL)/calendar.html#\(fragment)"
         if let url = URL(string: targetStr) {
             NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func jsStringLiteral(_ str: String) -> String {
+        guard let data = try? JSONEncoder().encode(str),
+              let encoded = String(data: data, encoding: .utf8) else {
+            return "\"\""
+        }
+        return encoded
+    }
+
+    @objc private func selectMoodPresetMenuItem(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
+        let valLit = jsStringLiteral(pair[0])
+        let labelLit = jsStringLiteral(pair[1])
+        webView.evaluateJavaScript("window.dotSetMood?.(\(valLit), \(labelLit));", completionHandler: nil)
+    }
+
+    @objc private func clearMoodMenuItem() {
+        webView.evaluateJavaScript("window.dotClearMood?.();", completionHandler: nil)
+    }
+
+    @objc private func openCustomMoodPrompt() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "自定义我的心情"
+        alert.informativeText = "输入 1 个 Emoji（如 🥳、☕️），或最多 5 个英文字符（如 busy!、zzz）。留空将关闭心情状态。"
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 26))
+        input.placeholderString = "例如：🥳 或 busy!"
+        input.stringValue = myMoodEnabled ? myMoodValue : ""
+        input.usesSingleLineMode = true
+        alert.accessoryView = input
+        alert.window.initialFirstResponder = input
+
+        if alert.runModal() == .alertFirstButtonReturn {
+            let raw = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if raw.isEmpty {
+                clearMoodMenuItem()
+                return
+            }
+            let valLit = jsStringLiteral(raw)
+            webView.evaluateJavaScript("window.dotSetMood?.(\(valLit), \"\");") { [weak self] result, _ in
+                if let dict = result as? [String: Any],
+                   let ok = dict["ok"] as? Bool,
+                   !ok {
+                    let errMsg = (dict["error"] as? String) ?? "请输入 1 个 Emoji 或最多 5 个英文字符"
+                    DispatchQueue.main.async {
+                        self?.showInfoAlert(title: "格式不符合要求", message: errMsg)
+                    }
+                }
+            }
         }
     }
 
