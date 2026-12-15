@@ -2516,7 +2516,7 @@
     ctx.closePath();
   }
 
-  // Standing silhouette for Phase 1 (walking) & Phase 2 (100-day embrace)
+  // Standing illustrated figure for Phase 1 (walking) & Phase 2 (100-day embrace)
   function drawStandingFigure(ctx, x, feetY, opts) {
     const {
       isHer = false,
@@ -2529,102 +2529,136 @@
     } = opts;
     if (alpha <= 0.01) return;
 
-    const scale = isHer ? 0.9 : 1.0;
-    const h = 42 * scale;
+    const scale = isHer ? 0.92 : 1.02;
+    const h = 44 * scale;
     const baseY = feetY - bob;
+
+    const hairCol = isHer ? '#6c474a' : '#523d44';
+    const hairRim = '#ffe4be';
+    const skinCol = '#fbe0cc';
+    const topCol = isHer ? '#fff3f1' : '#6f8bb8';
+    const topStroke = isHer ? '#e0a4ac' : '#4f6894';
+    const legCol = isHer ? '#e6c5b8' : '#536482';
 
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x, baseY);
     ctx.rotate(lean);
-
-    // Subtle sunset rim halo behind figure
-    ctx.shadowColor = 'rgba(255, 204, 148, 0.45)';
-    ctx.shadowBlur = 4;
-    ctx.fillStyle = '#2d1c2e';
-    ctx.strokeStyle = '#2d1c2e';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Legs (graceful stride while walking, standing together when hugging)
-    const step = stride * 4.5 * (1 - hugAmount);
+    // Soft sunlit shadow under feet
+    ctx.fillStyle = 'rgba(138, 86, 104, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 6.5 * scale, 2.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Legs (natural walking stride, standing close when hugging)
+    const step = stride * 4.8 * (1 - hugAmount);
+    ctx.strokeStyle = legCol;
     ctx.lineWidth = 3.2 * scale;
     ctx.beginPath();
-    ctx.moveTo(-1.4 * scale, -14 * scale);
+    ctx.moveTo(-1.5 * scale, -14.5 * scale);
     ctx.lineTo(-1.8 * scale - step, 0);
-    ctx.moveTo(1.4 * scale, -14 * scale);
+    ctx.moveTo(1.5 * scale, -14.5 * scale);
     ctx.lineTo(1.8 * scale + step, 0);
     ctx.stroke();
 
-    // Torso (gentle coat/dress taper for her, clean slim silhouette for him)
+    // Torso: creamy blush dress for her, soft denim-blue sweater for him
+    ctx.fillStyle = topCol;
+    ctx.strokeStyle = topStroke;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     if (isHer) {
-      ctx.moveTo(-4.2 * scale, -28 * scale);
-      ctx.quadraticCurveTo(-5.8 * scale, -18 * scale, -6.4 * scale, -9 * scale);
-      ctx.quadraticCurveTo(0, -7.5 * scale, 6.4 * scale, -9 * scale);
-      ctx.quadraticCurveTo(5.6 * scale, -18 * scale, 4.2 * scale, -28 * scale);
+      ctx.moveTo(-4.4 * scale, -29 * scale);
+      ctx.quadraticCurveTo(-6.6 * scale, -18 * scale, -7.8 * scale, -8.5 * scale);
+      ctx.quadraticCurveTo(0, -6.5 * scale, 7.8 * scale, -8.5 * scale);
+      ctx.quadraticCurveTo(6.6 * scale, -18 * scale, 4.4 * scale, -29 * scale);
       ctx.closePath();
     } else {
-      ctx.moveTo(-4.8 * scale, -29.5 * scale);
-      ctx.lineTo(-3.8 * scale, -13 * scale);
-      ctx.lineTo(3.8 * scale, -13 * scale);
-      ctx.lineTo(4.8 * scale, -29.5 * scale);
+      ctx.moveTo(-5.2 * scale, -30.5 * scale);
+      ctx.lineTo(-4.2 * scale, -13.5 * scale);
+      ctx.lineTo(4.2 * scale, -13.5 * scale);
+      ctx.lineTo(5.2 * scale, -30.5 * scale);
       ctx.closePath();
     }
     ctx.fill();
+    ctx.stroke();
 
     // Arms: relaxed swing while walking, wrapping warmly forward when hugging
-    ctx.lineWidth = 2.6 * scale;
-    const armReach = hugAmount * 7.5 * facing;
-    const armLift = hugAmount * 4.2;
+    ctx.strokeStyle = isHer ? '#f8dcd8' : '#637ea9';
+    ctx.lineWidth = 2.8 * scale;
+    const armReach = hugAmount * 8.2 * facing;
+    const armLift = hugAmount * 4.4;
     ctx.beginPath();
-    ctx.moveTo(facing * 2.5 * scale, -26.5 * scale);
+    ctx.moveTo(facing * 2.4 * scale, -26.5 * scale);
     ctx.quadraticCurveTo(
       facing * 5.2 * scale + armReach * 0.55,
       -21 * scale - armLift * 0.3,
-      facing * 3.2 * scale + armReach + stride * 2.4 * (1 - hugAmount),
+      facing * 3.2 * scale + armReach + stride * 2.6 * (1 - hugAmount),
       -17.5 * scale - armLift
     );
     ctx.stroke();
 
-    // Head
-    const headY = -h + 5.8 * scale;
-    const headR = 5.4 * scale;
+    // Head: warm peach skin face profile + rich chestnut hair
+    const headX = hugAmount * facing * 1.2;
+    const headY = -h + 6.2 * scale;
+    const headR = 5.8 * scale;
+
+    ctx.fillStyle = skinCol;
     ctx.beginPath();
-    ctx.arc(hugAmount * facing * 1.1, headY, headR, 0, Math.PI * 2);
+    ctx.arc(headX, headY, headR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Flowing hair / gentle ponytail for her catching breeze
+    // Hair cap + flowing back hair for her
+    ctx.fillStyle = hairCol;
+    ctx.beginPath();
+    ctx.arc(headX - facing * 0.9 * scale, headY - 0.6 * scale, headR * 0.98, Math.PI * 0.65, Math.PI * 2.35);
+    ctx.fill();
+
     if (isHer) {
       ctx.beginPath();
-      ctx.moveTo(-facing * 3.4 * scale, headY - 1.5 * scale);
+      ctx.moveTo(headX - facing * 2.6 * scale, headY - 2.4 * scale);
       ctx.quadraticCurveTo(
-        -facing * 9.5 * scale,
-        headY + 1.5 * scale,
-        -facing * 8.2 * scale,
-        headY + 9.5 * scale
+        headX - facing * 10.2 * scale,
+        headY + 1.4 * scale,
+        headX - facing * 8.8 * scale,
+        headY + 11.2 * scale
       );
       ctx.quadraticCurveTo(
-        -facing * 4.5 * scale,
-        headY + 6.5 * scale,
-        -facing * 2.2 * scale,
-        headY + 3.2 * scale
+        headX - facing * 4.4 * scale,
+        headY + 8.0 * scale,
+        headX - facing * 1.8 * scale,
+        headY + 3.4 * scale
       );
       ctx.closePath();
       ctx.fill();
+
+      // Tiny coral hair ribbon accent
+      ctx.fillStyle = '#ff8da1';
+      ctx.beginPath();
+      ctx.arc(headX - facing * 5.0 * scale, headY - 0.6 * scale, 1.7 * scale, 0, Math.PI * 2);
+      ctx.fill();
     }
+
+    // Golden sunlit highlight on top of head
+    ctx.strokeStyle = hairRim;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(headX, headY, headR + 0.3, -Math.PI * 0.78, -Math.PI * 0.22);
+    ctx.stroke();
 
     ctx.restore();
   }
 
-  // Seated back-view couple watching sunset (背影视角) — Phase 3, 4, 5 & Idle
+  // Seated back-view illustrated couple watching sunset (背影视角) — bright, crisp, romantic!
   function drawSeatedCoupleBackView(ctx, opts) {
     const {
       alpha = 1,
       settleOffsetY = 0, // slides gently into frame on sit-down
       leanTogether = 0,  // 0..1 leaning shoulder-to-shoulder (依偎)
       kissAmount = 0,    // 0..1 turning inward for tender kiss (轻吻)
-      rimGlow = 0.65,
+      rimGlow = 0.75,
       breezePhase = 0,
     } = opts;
     if (alpha <= 0.01) return;
@@ -2633,93 +2667,133 @@
     ctx.globalAlpha = alpha;
     ctx.translate(0, settleOffsetY);
 
-    const silhouetteCol = '#28182b';
-    const rimCol = `rgba(255, 206, 152, ${(rimGlow * 0.72).toFixed(3)})`;
+    const rimCol = `rgba(255, 245, 220, ${(rimGlow * 0.88).toFixed(3)})`;
+    const skinCol = '#fbdcc6';
 
-    // ---- Him (left seated back-view) ----
-    const himX = 81.5 + leanTogether * 1.8 + kissAmount * 2.6;
+    // ---- Him (left seated back-view: soft denim-blue sweater + warm espresso hair) ----
+    const himX = 78.5 + leanTogether * 2.2 + kissAmount * 3.0;
     const himShoulderY = 143;
-    const himHeadX = himX + leanTogether * 2.2 + kissAmount * 4.2;
-    const himHeadY = 123.5 + leanTogether * 0.6 + kissAmount * 0.8;
-    const himHeadR = 10.6;
+    const himHeadX = himX + leanTogether * 2.6 + kissAmount * 4.5;
+    const himHeadY = 122.5 + leanTogether * 0.6 + kissAmount * 0.8;
+    const himHeadR = 11.2;
 
-    // ---- Her (right seated back-view) ----
-    const herX = 105.5 - leanTogether * 2.2 - kissAmount * 2.8;
+    // ---- Her (right seated back-view: creamy blush cardigan + flowing chestnut hair + rose ribbon) ----
+    const herX = 107.5 - leanTogether * 2.4 - kissAmount * 3.0;
     const herShoulderY = 146;
-    const herHeadX = herX - leanTogether * 5.2 - kissAmount * 4.4;
-    const herHeadY = 127.5 + leanTogether * 1.4 - kissAmount * 1.2;
-    const herHeadR = 9.7;
+    const herHeadX = herX - leanTogether * 5.6 - kissAmount * 4.6;
+    const herHeadY = 126.5 + leanTogether * 1.4 - kissAmount * 1.2;
+    const herHeadR = 10.3;
 
-    // 1. Seated backs & rounded shoulders (merged warmly in silhouette)
-    ctx.fillStyle = silhouetteCol;
-
-    // His upper back & shoulders
+    // 1. His seated back & shoulders (soft sunlit denim-periwinkle sweater)
+    const himGrad = ctx.createLinearGradient(himX - 18, himShoulderY - 8, himX + 16, 184);
+    himGrad.addColorStop(0, '#8ba6d0');
+    himGrad.addColorStop(0.45, '#6882b0');
+    himGrad.addColorStop(1, '#4f6591');
+    ctx.fillStyle = himGrad;
     ctx.beginPath();
-    ctx.moveTo(himX - 18, 186);
-    ctx.quadraticCurveTo(himX - 18.5, himShoulderY + 4, himX - 11.5, himShoulderY - 3.5);
-    ctx.quadraticCurveTo(himX, himShoulderY - 7.5, himX + 12.5, himShoulderY - 3);
-    ctx.quadraticCurveTo(himX + 17, himShoulderY + 6, himX + 16, 186);
+    ctx.moveTo(himX - 19, 186);
+    ctx.quadraticCurveTo(himX - 19.5, himShoulderY + 4, himX - 12, himShoulderY - 3.5);
+    ctx.quadraticCurveTo(himX, himShoulderY - 8, himX + 12.8, himShoulderY - 3);
+    ctx.quadraticCurveTo(himX + 17.5, himShoulderY + 6, himX + 16.5, 186);
     ctx.closePath();
     ctx.fill();
 
-    // Her upper back & softer shoulders
-    ctx.beginPath();
-    ctx.moveTo(herX - 14.5, 186);
-    ctx.quadraticCurveTo(herX - 15, herShoulderY + 3, herX - 10.5, herShoulderY - 3.2);
-    ctx.quadraticCurveTo(herX, herShoulderY - 6.8, herX + 11, herShoulderY - 2.5);
-    ctx.quadraticCurveTo(herX + 16.5, herShoulderY + 6, herX + 16, 186);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtle sunset rim highlight along shoulders
+    // Subtle sweater collar & shoulder rim highlight
     ctx.strokeStyle = rimCol;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(himX - 13.5, himShoulderY + 1);
-    ctx.quadraticCurveTo(himX - 1, himShoulderY - 7.2, himX + 11.5, himShoulderY - 2.5);
+    ctx.moveTo(himX - 14.5, himShoulderY + 1);
+    ctx.quadraticCurveTo(himX - 0.5, himShoulderY - 7.8, himX + 12.2, himShoulderY - 2.6);
     ctx.stroke();
 
+    // 2. Her seated back & shoulders (luminous creamy blush cardigan)
+    const herGrad = ctx.createLinearGradient(herX - 14, herShoulderY - 6, herX + 16, 184);
+    herGrad.addColorStop(0, '#fff7f5');
+    herGrad.addColorStop(0.55, '#f9dce0');
+    herGrad.addColorStop(1, '#e6bac4');
+    ctx.fillStyle = herGrad;
     ctx.beginPath();
-    ctx.moveTo(herX - 9, herShoulderY - 2.8);
-    ctx.quadraticCurveTo(herX + 1, herShoulderY - 6.6, herX + 12.5, herShoulderY - 0.5);
+    ctx.moveTo(herX - 15, 186);
+    ctx.quadraticCurveTo(herX - 15.5, herShoulderY + 3, herX - 10.8, herShoulderY - 3.2);
+    ctx.quadraticCurveTo(herX, herShoulderY - 7.2, herX + 11.4, herShoulderY - 2.5);
+    ctx.quadraticCurveTo(herX + 17, herShoulderY + 6, herX + 16.5, 186);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(214, 152, 166, 0.55)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // 2. His head (back-view) + gentle golden rim arc
+    ctx.strokeStyle = rimCol;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(herX - 9.2, herShoulderY - 3);
+    ctx.quadraticCurveTo(herX + 1, herShoulderY - 7.0, herX + 13, herShoulderY - 0.5);
+    ctx.stroke();
+
+    // 3. His neck & head (warm espresso-chestnut hair + soft warm skin neck + golden halo rim)
     ctx.save();
     ctx.translate(himHeadX, himHeadY);
-    ctx.rotate(leanTogether * 0.12 + kissAmount * 0.16);
+    ctx.rotate(leanTogether * 0.12 + kissAmount * 0.18);
 
-    ctx.fillStyle = silhouetteCol;
+    // Neck
+    ctx.fillStyle = skinCol;
+    ctx.fillRect(-3.8, himHeadR * 0.55, 7.6, 11);
+
+    // Subtle side cheek hint when turning inward to kiss
+    if (kissAmount > 0.15) {
+      ctx.fillStyle = skinCol;
+      ctx.beginPath();
+      ctx.arc(himHeadR * 0.48, 1.5, himHeadR * 0.62, -Math.PI * 0.4, Math.PI * 0.55);
+      ctx.fill();
+    }
+
+    // Back-of-head hair gradient (lit golden at top, warm chestnut below)
+    const himHairGrad = ctx.createLinearGradient(0, -himHeadR, 0, himHeadR);
+    himHairGrad.addColorStop(0, '#785a5e');
+    himHairGrad.addColorStop(0.55, '#553d44');
+    himHairGrad.addColorStop(1, '#412e36');
+    ctx.fillStyle = himHairGrad;
     ctx.beginPath();
     ctx.ellipse(0, 0, himHeadR, himHeadR * 1.04, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Neck connecting seamlessly
-    ctx.fillRect(-3.6, himHeadR * 0.65, 7.2, 10);
-
-    // Golden sunset hair rim light on top
+    // Crisp sunlit rim arc on top of his head
     ctx.strokeStyle = rimCol;
-    ctx.lineWidth = 1.7;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.arc(0, 0, himHeadR + 0.2, -Math.PI * 0.82, -Math.PI * 0.16);
+    ctx.arc(0, 0, himHeadR + 0.2, -Math.PI * 0.84, -Math.PI * 0.16);
     ctx.stroke();
     ctx.restore();
 
-    // 3. Her head (back-view with graceful flowing hair swaying slightly in evening breeze)
+    // 4. Her neck, flowing chestnut hair & delicate rose hair ribbon (back-view)
     ctx.save();
     ctx.translate(herHeadX, herHeadY);
-    ctx.rotate(-leanTogether * 0.26 - kissAmount * 0.18);
+    ctx.rotate(-leanTogether * 0.26 - kissAmount * 0.2);
 
-    const sway = Math.sin(breezePhase) * 1.3;
-    ctx.fillStyle = silhouetteCol;
+    const sway = Math.sin(breezePhase) * 1.4;
 
-    // Long romantic hair cascade down her back/shoulder
+    // Subtle side cheek hint when turning inward to kiss
+    if (kissAmount > 0.15) {
+      ctx.fillStyle = skinCol;
+      ctx.beginPath();
+      ctx.arc(-herHeadR * 0.46, 1.5, herHeadR * 0.58, Math.PI * 0.45, Math.PI * 1.4);
+      ctx.fill();
+    }
+
+    const herHairGrad = ctx.createLinearGradient(0, -herHeadR, 0, 24);
+    herHairGrad.addColorStop(0, '#8d6162');
+    herHairGrad.addColorStop(0.45, '#6d474c');
+    herHairGrad.addColorStop(1, '#54353c');
+    ctx.fillStyle = herHairGrad;
+
+    // Long romantic hair cascade catching breeze
     ctx.beginPath();
-    ctx.moveTo(-herHeadR * 0.92, -1);
-    ctx.quadraticCurveTo(-herHeadR * 1.05, 11, -herHeadR * 0.65 + sway * 0.4, 21);
-    ctx.quadraticCurveTo(1.5 + sway, 24.5, herHeadR * 0.95 + sway, 20.5);
-    ctx.quadraticCurveTo(herHeadR * 1.25 + sway * 0.6, 10, herHeadR * 0.92, -1);
+    ctx.moveTo(-herHeadR * 0.94, -1);
+    ctx.quadraticCurveTo(-herHeadR * 1.08, 11.5, -herHeadR * 0.65 + sway * 0.4, 22.5);
+    ctx.quadraticCurveTo(1.5 + sway, 26.5, herHeadR * 0.98 + sway, 21.5);
+    ctx.quadraticCurveTo(herHeadR * 1.28 + sway * 0.6, 10.5, herHeadR * 0.94, -1);
     ctx.closePath();
     ctx.fill();
 
@@ -2728,9 +2802,27 @@
     ctx.ellipse(0, 0, herHeadR, herHeadR * 1.02, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Soft sunset rim light on top of her hair
+    // Soft glossy hair sheen arc
+    ctx.strokeStyle = 'rgba(255, 222, 194, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 1.5, herHeadR * 0.62, -Math.PI * 0.72, -Math.PI * 0.25);
+    ctx.stroke();
+
+    // Cute rose-pink ribbon bow on the back of her hair (makes back-view unmistakably charming!)
+    ctx.fillStyle = '#ff94a8';
+    ctx.beginPath();
+    ctx.ellipse(-2.8, 7.2, 3.2, 1.9, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(2.8, 7.2, 3.2, 1.9, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffdce4';
+    ctx.beginPath();
+    ctx.arc(0, 7.2, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sunlit gold rim arc on top of her head
     ctx.strokeStyle = rimCol;
-    ctx.lineWidth = 1.7;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
     ctx.arc(0, 0, herHeadR + 0.2, -Math.PI * 0.85, -Math.PI * 0.14);
     ctx.stroke();
@@ -2757,24 +2849,24 @@
       this.labelHoldUntil = 0;
       this.rafId = null;
 
-      // Ambient twilight stars
+      // Delicate twilight stars (soft sparkle in pastel dusk)
       this.stars = [
-        { x: 48, y: 30, r: 1.4, phase: 0.4, speed: 1.7 },
-        { x: 74, y: 20, r: 1.1, phase: 2.1, speed: 2.2 },
-        { x: 118, y: 22, r: 1.5, phase: 1.1, speed: 1.5 },
-        { x: 142, y: 34, r: 1.2, phase: 3.3, speed: 2.0 },
-        { x: 34, y: 50, r: 1.0, phase: 4.2, speed: 1.9 },
-        { x: 152, y: 52, r: 1.15, phase: 5.0, speed: 1.6 },
-        { x: 96, y: 15, r: 1.25, phase: 0.9, speed: 2.4 },
+        { x: 48, y: 30, r: 1.5, phase: 0.4, speed: 1.7 },
+        { x: 74, y: 20, r: 1.2, phase: 2.1, speed: 2.2 },
+        { x: 118, y: 22, r: 1.6, phase: 1.1, speed: 1.5 },
+        { x: 142, y: 34, r: 1.3, phase: 3.3, speed: 2.0 },
+        { x: 34, y: 50, r: 1.1, phase: 4.2, speed: 1.9 },
+        { x: 152, y: 52, r: 1.25, phase: 5.0, speed: 1.6 },
+        { x: 96, y: 15, r: 1.35, phase: 0.9, speed: 2.4 },
       ];
 
-      // Ambient floating golden bokeh motes
+      // Floating warm golden bokeh motes
       this.motes = [
-        { baseX: 54, baseY: 108, r: 1.8, speed: 0.32, drift: 7, phase: 0.2 },
-        { baseX: 78, baseY: 96, r: 1.4, speed: 0.41, drift: 6, phase: 1.7 },
-        { baseX: 110, baseY: 98, r: 1.9, speed: 0.28, drift: 8, phase: 3.1 },
-        { baseX: 132, baseY: 110, r: 1.5, speed: 0.36, drift: 6, phase: 4.5 },
-        { baseX: 93, baseY: 114, r: 1.3, speed: 0.45, drift: 5, phase: 2.4 },
+        { baseX: 54, baseY: 108, r: 1.9, speed: 0.32, drift: 7, phase: 0.2 },
+        { baseX: 78, baseY: 96, r: 1.5, speed: 0.41, drift: 6, phase: 1.7 },
+        { baseX: 110, baseY: 98, r: 2.0, speed: 0.28, drift: 8, phase: 3.1 },
+        { baseX: 132, baseY: 110, r: 1.6, speed: 0.36, drift: 6, phase: 4.5 },
+        { baseX: 93, baseY: 114, r: 1.4, speed: 0.45, drift: 5, phase: 2.4 },
       ];
     }
 
@@ -2860,52 +2952,52 @@
 
       ctx.clearRect(0, 0, 186, 186);
 
-      // Clip entire romantic miniature inside the circular button
+      // Clip entire romantic watercolor miniature inside the circular button
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, 91, 0, Math.PI * 2);
       ctx.clip();
 
-      // ---- 1. Sky Gradient (transitions from golden afternoon -> deep romantic rose-violet dusk) ----
+      // ---- 1. Luminous Pastel Watercolor Sky (bright & dreamy throughout, zero dark mud!) ----
       const skyP = easeInOutQuad(clamp01(t / 0.88));
       let topCol, midCol, horCol;
       if (skyP < 0.42) {
         const k = skyP / 0.42;
-        topCol = lerpRgbTriple([244, 192, 170], [182, 126, 162], k);
-        midCol = lerpRgbTriple([253, 222, 184], [244, 158, 134], k);
-        horCol = lerpRgbTriple([255, 242, 212], [255, 212, 148], k);
+        topCol = lerpRgbTriple([176, 212, 246], [238, 184, 206], k);
+        midCol = lerpRgbTriple([255, 232, 206], [255, 206, 180], k);
+        horCol = lerpRgbTriple([255, 248, 228], [255, 238, 198], k);
       } else {
         const k = (skyP - 0.42) / 0.58;
-        topCol = lerpRgbTriple([182, 126, 162], [88, 66, 120], k);
-        midCol = lerpRgbTriple([244, 158, 134], [218, 114, 140], k);
-        horCol = lerpRgbTriple([255, 212, 148], [255, 198, 134], k);
+        topCol = lerpRgbTriple([238, 184, 206], [198, 166, 224], k);
+        midCol = lerpRgbTriple([255, 206, 180], [250, 182, 194], k);
+        horCol = lerpRgbTriple([255, 238, 198], [255, 226, 174], k);
       }
 
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, 116);
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, 114);
       skyGrad.addColorStop(0, rgbCss(topCol));
       skyGrad.addColorStop(0.55, rgbCss(midCol));
       skyGrad.addColorStop(1, rgbCss(horCol));
       ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, 186, 118);
+      ctx.fillRect(0, 0, 186, 116);
 
-      // ---- 2. Twinkling Twilight Stars (emerge softly after Day 180) ----
-      const starVis = clamp01((t - 0.48) / 0.32);
+      // ---- 2. Soft Twinkling Pastel Dusk Stars ----
+      const starVis = clamp01((t - 0.50) / 0.30);
       if (starVis > 0.01) {
         for (const s of this.stars) {
-          const tw = 0.45 + 0.55 * Math.sin(sec * s.speed + s.phase);
-          ctx.fillStyle = `rgba(255, 248, 232, ${(starVis * tw * 0.88).toFixed(3)})`;
+          const tw = 0.5 + 0.5 * Math.sin(sec * s.speed + s.phase);
+          ctx.fillStyle = `rgba(255, 253, 245, ${(starVis * tw * 0.92).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // ---- 3. Soft Drifting Twilight Clouds ----
+      // ---- 3. Airy Sunlit Clouds ----
       const drawCloud = (x, y, w, h, alpha) => {
         ctx.save();
         const cg = ctx.createLinearGradient(x, y - h, x, y + h);
-        cg.addColorStop(0, `rgba(255, 234, 218, ${(alpha * 0.55).toFixed(3)})`);
-        cg.addColorStop(1, `rgba(255, 196, 146, ${(alpha * 0.9).toFixed(3)})`);
+        cg.addColorStop(0, `rgba(255, 252, 248, ${(alpha * 0.85).toFixed(3)})`);
+        cg.addColorStop(1, `rgba(255, 226, 196, ${(alpha * 0.95).toFixed(3)})`);
         ctx.fillStyle = cg;
         ctx.beginPath();
         ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
@@ -2914,86 +3006,90 @@
       };
       const drift1 = ((sec * 2.2) % 210) - 24;
       const drift2 = ((sec * 1.5 + 95) % 210) - 24;
-      drawCloud(drift1, 44, 34, 5.5, 0.34);
-      drawCloud(drift2, 59, 26, 4.2, 0.28);
+      drawCloud(drift1, 43, 35, 5.5, 0.52);
+      drawCloud(drift2, 58, 26, 4.2, 0.42);
 
-      // ---- 4. Sunset Sun -> Glowing Heart Morph (Day 400 finale!) ----
+      // ---- 4. Sunset Sun -> Glowing Coral-Gold Heart Morph (Day 400 finale!) ----
       const heartMorph = easeInOutQuad(clamp01((t - 0.78) / 0.16));
-      const sunY = lerpNum(68, 76, easeInOutQuad(clamp01(t / 0.78))) - heartMorph * 2;
-      const breathe = 1 + Math.sin(sec * 2.1) * (0.025 + heartMorph * 0.02);
-      const sunR = lerpNum(18.5, 22.5, heartMorph) * breathe;
+      const sunY = lerpNum(66, 73, easeInOutQuad(clamp01(t / 0.78))) - heartMorph * 2;
+      const breathe = 1 + Math.sin(sec * 2.1) * (0.025 + heartMorph * 0.022);
+      const sunR = lerpNum(18.5, 23, heartMorph) * breathe;
 
-      // Soft expansive radial sunset glow halo
-      const haloR = lerpNum(56, 72, heartMorph) * breathe;
+      // Soft warm glow halo behind sun/heart
+      const haloR = lerpNum(56, 70, heartMorph) * breathe;
       const haloGrad = ctx.createRadialGradient(cx, sunY, 4, cx, sunY, haloR);
-      haloGrad.addColorStop(0, `rgba(255, 246, 216, ${(0.82 + heartMorph * 0.12).toFixed(3)})`);
-      haloGrad.addColorStop(0.32, heartMorph > 0.2
-        ? `rgba(255, 174, 152, ${(0.48 + heartMorph * 0.16).toFixed(3)})`
-        : 'rgba(255, 206, 138, 0.52)');
-      haloGrad.addColorStop(0.7, 'rgba(244, 142, 138, 0.14)');
-      haloGrad.addColorStop(1, 'rgba(244, 142, 138, 0)');
+      haloGrad.addColorStop(0, `rgba(255, 250, 234, ${(0.88 + heartMorph * 0.08).toFixed(3)})`);
+      haloGrad.addColorStop(0.34, heartMorph > 0.2
+        ? `rgba(255, 174, 178, ${(0.45 + heartMorph * 0.18).toFixed(3)})`
+        : 'rgba(255, 214, 152, 0.48)');
+      haloGrad.addColorStop(0.72, 'rgba(255, 186, 170, 0.14)');
+      haloGrad.addColorStop(1, 'rgba(255, 186, 170, 0)');
       ctx.fillStyle = haloGrad;
       ctx.beginPath();
       ctx.arc(cx, sunY, haloR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle sunbeams pulsing around the 400-day heart sunset
+      // Delicate sunlit rays around the 400-day heart sunset
       if (heartMorph > 0.15) {
         ctx.save();
         ctx.translate(cx, sunY);
-        const rayAlpha = heartMorph * (0.14 + 0.06 * Math.sin(sec * 1.8));
-        ctx.strokeStyle = `rgba(255, 232, 188, ${rayAlpha.toFixed(3)})`;
+        const rayAlpha = heartMorph * (0.28 + 0.10 * Math.sin(sec * 1.8));
+        ctx.strokeStyle = `rgba(255, 248, 224, ${rayAlpha.toFixed(3)})`;
         ctx.lineWidth = 2.2;
         ctx.lineCap = 'round';
         for (let i = 0; i < 8; i++) {
           const ang = (i / 8) * Math.PI * 2 + sec * 0.08;
           ctx.beginPath();
           ctx.moveTo(Math.cos(ang) * 29, Math.sin(ang) * 29);
-          ctx.lineTo(Math.cos(ang) * 44, Math.sin(ang) * 44);
+          ctx.lineTo(Math.cos(ang) * 43, Math.sin(ang) * 43);
           ctx.stroke();
         }
         ctx.restore();
       }
 
-      // Luminous sun / morphed heart body
+      // Luminous sun -> vibrant rose-coral-gold heart body (pops clearly against pastel sky!)
       ctx.save();
-      const bodyGrad = ctx.createRadialGradient(cx, sunY - 4, 2, cx, sunY + 4, sunR * 1.25);
-      bodyGrad.addColorStop(0, '#fffdf5');
-      bodyGrad.addColorStop(0.55, heartMorph > 0.3 ? '#ffd0b6' : '#ffe3a8');
-      bodyGrad.addColorStop(1, heartMorph > 0.3 ? '#ff8e9e' : '#ffb878');
+      const bodyGrad = ctx.createRadialGradient(cx, sunY - 4, 2, cx, sunY + 5, sunR * 1.25);
+      if (heartMorph > 0.3) {
+        bodyGrad.addColorStop(0, '#fffaf0');
+        bodyGrad.addColorStop(0.45, '#ffb7a8');
+        bodyGrad.addColorStop(1, '#f46d86');
+      } else {
+        bodyGrad.addColorStop(0, '#fffdf5');
+        bodyGrad.addColorStop(0.55, '#ffe09e');
+        bodyGrad.addColorStop(1, '#ffaa72');
+      }
       ctx.shadowColor = heartMorph > 0.3
-        ? 'rgba(255, 148, 162, 0.72)'
-        : 'rgba(255, 204, 128, 0.65)';
+        ? 'rgba(244, 109, 134, 0.55)'
+        : 'rgba(255, 186, 118, 0.55)';
       ctx.shadowBlur = 12;
       traceMorphSunHeart(ctx, cx, sunY, sunR, heartMorph);
       ctx.fillStyle = bodyGrad;
       ctx.fill();
       ctx.restore();
 
-      // ---- 5. Shimmering Golden Lake Horizon (y = 108..146) ----
-      const waterGrad = ctx.createLinearGradient(0, 108, 0, 148);
-      waterGrad.addColorStop(0, rgbCss(lerpRgbTriple(horCol, [242, 152, 132], 0.25)));
-      waterGrad.addColorStop(0.55, rgbCss(lerpRgbTriple(midCol, [118, 72, 108], 0.45)));
-      waterGrad.addColorStop(1, '#4c304a');
+      // ---- 5. Bright Shimmering Peach-Rose Lake Horizon (y = 104..148) ----
+      const waterGrad = ctx.createLinearGradient(0, 104, 0, 148);
+      waterGrad.addColorStop(0, rgbCss(lerpRgbTriple(horCol, [255, 206, 174], 0.35)));
+      waterGrad.addColorStop(0.55, rgbCss(lerpRgbTriple(midCol, [236, 176, 198], 0.45)));
+      waterGrad.addColorStop(1, '#d8a4be');
       ctx.fillStyle = waterGrad;
-      ctx.fillRect(0, 108, 186, 44);
+      ctx.fillRect(0, 104, 186, 46);
 
-      // Gentle dancing sunset reflection ripples on water
+      // Gentle creamy-gold shimmering reflection ripples on water
       for (let i = 0; i < 7; i++) {
-        const ry = 112 + i * 4.2;
+        const ry = 109 + i * 4.4;
         const rw = (28 - i * 3.0) * (0.9 + 0.14 * Math.sin(sec * 2.4 + i * 1.1));
         const rx = cx + Math.sin(sec * 1.7 + i * 1.5) * 2.6;
-        const ra = (0.58 - i * 0.065) * (0.85 + 0.15 * Math.sin(sec * 3 + i));
-        ctx.fillStyle = heartMorph > 0.3
-          ? `rgba(255, 204, 186, ${ra.toFixed(3)})`
-          : `rgba(255, 232, 178, ${ra.toFixed(3)})`;
+        const ra = (0.72 - i * 0.08) * (0.85 + 0.15 * Math.sin(sec * 3 + i));
+        ctx.fillStyle = `rgba(255, 250, 232, ${ra.toFixed(3)})`;
         ctx.beginPath();
-        ctx.ellipse(rx, ry, Math.max(4, rw), 1.35, 0, 0, Math.PI * 2);
+        ctx.ellipse(rx, ry, Math.max(4, rw), 1.4, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // ---- 6. Foreground Hillside Knoll ----
-      const hillY = lerpNum(134, 138, easeInOutQuad(clamp01((t - 0.38) / 0.12)));
+      // ---- 6. Soft Sunlit Pastel Meadow Hill (keeps foreground bright & gentle!) ----
+      const hillY = lerpNum(136, 140, easeInOutQuad(clamp01((t - 0.38) / 0.12)));
       ctx.beginPath();
       ctx.moveTo(0, 186);
       ctx.lineTo(0, hillY + 10);
@@ -3001,21 +3097,22 @@
       ctx.lineTo(186, 186);
       ctx.closePath();
       const hillGrad = ctx.createLinearGradient(0, hillY - 10, 0, 186);
-      hillGrad.addColorStop(0, '#3c253b');
-      hillGrad.addColorStop(1, '#231426');
+      hillGrad.addColorStop(0, '#dda8ba');
+      hillGrad.addColorStop(0.55, '#c48ea6');
+      hillGrad.addColorStop(1, '#a87490');
       ctx.fillStyle = hillGrad;
       ctx.fill();
 
-      // Delicate warm golden rim on the hillside crest
-      ctx.strokeStyle = 'rgba(255, 206, 152, 0.35)';
-      ctx.lineWidth = 1.3;
+      // Golden sunlit rim along the meadow crest
+      ctx.strokeStyle = 'rgba(255, 236, 204, 0.72)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(0, hillY + 10);
       ctx.quadraticCurveTo(cx, hillY - 12, 186, hillY + 10);
       ctx.stroke();
 
       // ---- 7. Act-by-Act Couple Choreography ----
-      // Standing walk + Day 100 hug (t: 0.00 -> 0.45, crossfades out 0.39 -> 0.47)
+      // Standing walk + Day 100 hug (t: 0.00 -> 0.47)
       if (t < 0.48) {
         const standAlpha = t < 0.39 ? 1 : 1 - easeInOutQuad((t - 0.39) / 0.09);
         const walkP = easeOutCubic(clamp01(t / 0.25));
@@ -3026,26 +3123,27 @@
         const strideCycle = t < 0.25 ? Math.sin(t * 58) : 0;
         const bob = t < 0.25 ? Math.abs(Math.sin(t * 58)) * 2.1 : 0;
 
-        // Warm golden aura halo right at Day 100 hug!
+        // Warm sunlit aura & floating blush sparkles right at Day 100 hug!
         if (hugP > 0.05) {
-          const hugAura = ctx.createRadialGradient(cx, 114, 2, cx, 114, 34);
-          hugAura.addColorStop(0, `rgba(255, 224, 172, ${(hugP * standAlpha * 0.65).toFixed(3)})`);
-          hugAura.addColorStop(1, 'rgba(255, 188, 148, 0)');
+          const hugAura = ctx.createRadialGradient(cx, 114, 2, cx, 114, 36);
+          hugAura.addColorStop(0, `rgba(255, 244, 212, ${(hugP * standAlpha * 0.78).toFixed(3)})`);
+          hugAura.addColorStop(1, 'rgba(255, 192, 178, 0)');
           ctx.fillStyle = hugAura;
           ctx.beginPath();
-          ctx.arc(cx, 114, 34, 0, Math.PI * 2);
+          ctx.arc(cx, 114, 36, 0, Math.PI * 2);
           ctx.fill();
 
-          // Rising embrace sparkles
           for (let i = 0; i < 5; i++) {
             const sp = clamp01((t - 0.25 - i * 0.015) / 0.14);
             if (sp > 0 && sp < 1) {
               const sx = cx + Math.sin(i * 2.3) * 16;
               const sy = 108 - easeOutCubic(sp) * 34;
-              const sa = Math.sin(sp * Math.PI) * standAlpha * 0.9;
-              ctx.fillStyle = `rgba(255, 240, 198, ${sa.toFixed(3)})`;
+              const sa = Math.sin(sp * Math.PI) * standAlpha * 0.95;
+              ctx.fillStyle = i % 2 === 0
+                ? `rgba(255, 136, 158, ${sa.toFixed(3)})`
+                : `rgba(255, 248, 214, ${sa.toFixed(3)})`;
               ctx.beginPath();
-              ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+              ctx.arc(sx, sy, 2.0, 0, Math.PI * 2);
               ctx.fill();
             }
           }
@@ -3074,9 +3172,7 @@
       // Seated Back-View Couple (t >= 0.40 through Day 400 & Idle Freeze)
       if (t >= 0.40) {
         const sitIn = easeOutCubic(clamp01((t - 0.40) / 0.10));
-        // Cozy leaning shoulder-to-shoulder (依偎) grows from t = 0.50 -> 0.62 and stays gently in finale
         const leanIn = easeInOutQuad(clamp01((t - 0.50) / 0.10));
-        // Tender kiss window (轻吻): t = 0.62 -> 0.76 (peaks cleanly around 0.67..0.71)
         let kissP = 0;
         if (t >= 0.62 && t <= 0.77) {
           if (t < 0.67) {
@@ -3093,38 +3189,38 @@
           settleOffsetY: (1 - sitIn) * 18,
           leanTogether: lerpNum(0.08, 0.85, leanIn) * (1 - kissP * 0.35),
           kissAmount: kissP,
-          rimGlow: 0.65 + heartMorph * 0.35,
+          rimGlow: 0.72 + heartMorph * 0.28,
           breezePhase: sec * 1.3,
         });
 
-        // Delicate floating mini-heart rising gently during the kiss!
+        // Delicate rose-coral mini-heart floating up during the kiss!
         if (t >= 0.64 && t <= 0.80) {
           const kp = (t - 0.64) / 0.16;
           const kx = cx + Math.sin(kp * Math.PI * 1.5) * 4;
-          const ky = 115 - easeOutCubic(kp) * 26;
-          const ka = Math.sin(kp * Math.PI) * 0.92;
-          drawHeartShape(ctx, kx, ky, 7.5 + kp * 2.5, '#ff9fae', ka, 0, false);
+          const ky = 112 - easeOutCubic(kp) * 28;
+          const ka = Math.sin(kp * Math.PI) * 0.96;
+          drawHeartShape(ctx, kx, ky, 8.2 + kp * 2.6, '#f46d86', ka, 0, false);
         }
       }
 
-      // ---- 8. Romantic Floating Golden Bokeh Motes ----
+      // ---- 8. Romantic Floating Warm Bokeh Motes ----
       const moteVis = clamp01((t - 0.25) / 0.2);
       if (moteVis > 0.02) {
         for (const m of this.motes) {
           const cycle = (sec * m.speed + m.phase) % 1;
           const mx = m.baseX + Math.sin(cycle * Math.PI * 2 + m.phase) * m.drift;
           const my = m.baseY - cycle * 44;
-          const ma = Math.sin(cycle * Math.PI) * moteVis * (0.45 + heartMorph * 0.3);
-          ctx.fillStyle = `rgba(255, 236, 190, ${ma.toFixed(3)})`;
+          const ma = Math.sin(cycle * Math.PI) * moteVis * (0.55 + heartMorph * 0.3);
+          ctx.fillStyle = `rgba(255, 250, 224, ${ma.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(mx, my, m.r, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // Delicate warm champagne inner vignette ring so the circular button feels like a glass snowglobe
-      ctx.strokeStyle = 'rgba(255, 240, 222, 0.42)';
-      ctx.lineWidth = 2.4;
+      // Delicate warm champagne glass rim
+      ctx.strokeStyle = 'rgba(255, 248, 238, 0.65)';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.arc(cx, cy, 90, 0, Math.PI * 2);
       ctx.stroke();
