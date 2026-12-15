@@ -1,5 +1,5 @@
 {
-  "version": "1.8.1",
+  "version": "1.8.2",
   "files": [
     "index.html",
     "styles.css",
@@ -8,5 +8,5 @@
     "supabase-config.js",
     "supabase-sync.js"
   ],
-  "notes": "移除所有按钮皮肤上的在线绿点，画面更纯粹（在线状态保留在 Mac 顶部菜单栏图标和右键菜单中查看）"
+  "notes": "浮窗按钮上下与右键菜单计数统一在东八区（UTC+8）每天 0:00 自动清零，与想念日历当日数据完全同步"
 }

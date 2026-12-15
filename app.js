@@ -1,13 +1,14 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.8.1';
+  const APP_VERSION = '1.8.2';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
   const THEME_STORAGE_KEY = 'jkcp_theme';
   const MAX_STORED_PINGS = 200;
   const SESSION_GAP_MS = 5 * 60 * 1000; // 5 minutes separates click sessions
+  const TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // UTC+8 (Beijing Time) daily boundary
 
   // ---------------- DOM References ----------------
   const els = {
@@ -47,22 +48,30 @@
     toast: document.getElementById('toast'),
   };
 
-  // ---------------- Utilities ----------------
+  // ---------------- Utilities (strictly UTC+8 / Beijing Time) ----------------
+  function utc8Parts(ts = Date.now()) {
+    const d = new Date(ts + TZ_OFFSET_MS);
+    return {
+      y: d.getUTCFullYear(),
+      m: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      hh: d.getUTCHours(),
+      mm: d.getUTCMinutes(),
+    };
+  }
+
   function todayStr(ts = Date.now()) {
-    const d = new Date(ts);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+    const p = utc8Parts(ts);
+    return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
   }
 
   function formatTime(ts) {
     if (!ts) return '';
-    const d = new Date(ts);
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
+    const p = utc8Parts(ts);
+    const hh = String(p.hh).padStart(2, '0');
+    const mm = String(p.mm).padStart(2, '0');
     const isToday = todayStr(ts) === todayStr();
-    return isToday ? `${hh}:${mm}` : `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
+    return isToday ? `${hh}:${mm}` : `${p.m}/${p.day} ${hh}:${mm}`;
   }
 
   function generateRoomCode(length = 24) {
@@ -208,6 +217,8 @@
   let mqttClientId = '';
   let partnerClientId = null;
   let heartbeatTimer = null;
+  let dayRolloverTimer = null;
+  let activeDayKey = todayStr();
   let bcChannel = null;
   let pipWindow = null;
   let suppressClickUntil = 0;
@@ -382,13 +393,15 @@
       const today = todayStr();
       const sentToday = parsed.day === today ? Number(parsed.sentToday || 0) : 0;
       const pings = Array.isArray(parsed.pings) ? parsed.pings.slice(-MAX_STORED_PINGS) : [];
+      const savedSess = normalizeSessionObj(parsed.lastPartnerSession);
+      const todaySess = savedSess && todayStr(savedSess.lastTs) === today ? savedSess : null;
       state.myState = {
         day: today,
         sentToday,
         totalSent: Math.max(Number(parsed.totalSent || 0), sentToday, pings.length),
         lastPingTs: Number(parsed.lastPingTs || 0),
         lastSeenTs: Number(parsed.lastSeenTs || 0),
-        lastPartnerSession: normalizeSessionObj(parsed.lastPartnerSession),
+        lastPartnerSession: todaySess,
         pings,
       };
     } catch {
@@ -461,18 +474,20 @@
     return sessions;
   }
 
-  // Top label: MY total clicks sent to partner
+  // Top label: MY clicks sent to partner TODAY (resets at 00:00 UTC+8 to stay in sync with calendar)
   function buildTopStats() {
-    const myTotal = state.myState.totalSent || 0;
-    return myTotal > 0 ? `发 ${myTotal}` : '';
+    const today = todayStr();
+    const myToday = state.myState.day === today ? (state.myState.sentToday || 0) : 0;
+    return myToday > 0 ? `发 ${myToday}` : '';
   }
 
-  // Right-click menu status: total clicks RECEIVED from partner + latest incoming session
+  // Right-click menu status: clicks RECEIVED from partner TODAY + today's latest incoming session
   function buildMenuStats() {
-    const receivedTotal = state.partnerState.totalSent || 0;
+    const today = todayStr();
+    const receivedToday = state.partnerState.day === today ? (state.partnerState.sentToday || 0) : 0;
     const parts = [];
-    if (receivedTotal > 0) {
-      parts.push(`收到 ${receivedTotal}次`);
+    if (receivedToday > 0) {
+      parts.push(`今日收到 ${receivedToday}次`);
     }
     const footer = buildFooterStats();
     if (footer) {
@@ -481,19 +496,47 @@
     return parts.join(' · ');
   }
 
-  // Bottom label: partner's incoming session time & how many clicks in that session
+  // Bottom label: partner's incoming session time & count (clears yesterday's read session at 00:00 UTC+8)
   function buildFooterStats() {
+    const today = todayStr();
     const sess = state.latestPartnerSession;
-    if (sess && sess.lastTs > 0) {
+    if (state.hasUnread && sess && sess.lastTs > 0) {
       return `${formatTime(sess.lastTs)} · ${sess.count}次`;
     }
-    if (state.partnerState.lastPingTs > 0) {
-      return `${formatTime(state.partnerState.lastPingTs)} · 1次`;
+    if (sess && sess.lastTs > 0 && todayStr(sess.lastTs) === today) {
+      return `${formatTime(sess.lastTs)} · ${sess.count}次`;
     }
     return '';
   }
 
+  function checkDayRollover() {
+    const today = todayStr();
+    if (today === activeDayKey) return;
+    activeDayKey = today;
+
+    if (state.myState.day !== today) {
+      state.myState.day = today;
+      state.myState.sentToday = 0;
+    }
+    if (state.myState.lastPartnerSession && todayStr(state.myState.lastPartnerSession.lastTs) !== today) {
+      state.myState.lastPartnerSession = null;
+    }
+    if (state.partnerState.day !== today) {
+      state.partnerState.day = today;
+      state.partnerState.sentToday = 0;
+    }
+    saveLocalState();
+    recomputeUnread();
+  }
+
+  function startDayRolloverWatcher() {
+    if (dayRolloverTimer) clearInterval(dayRolloverTimer);
+    activeDayKey = todayStr();
+    dayRolloverTimer = setInterval(checkDayRollover, 30000);
+  }
+
   function recomputeUnread() {
+    const today = todayStr();
     const lastSeen = state.myState.lastSeenTs || 0;
     const unreadPings = state.partnerState.pings.filter((ts) => ts > lastSeen);
     const unreadSessions = groupIntoSessions(unreadPings);
@@ -504,15 +547,19 @@
     state.unreadFromOffline = unreadPings.some((ts) => !liveReceivedTs.has(ts));
 
     if (unreadSessions.length > 0) {
-      // Active incoming session strictly since my last reply (never merges with already-replied clicks)
+      // Active incoming session strictly since my last reply
       state.latestPartnerSession = unreadSessions[unreadSessions.length - 1];
-    } else if (state.myState.lastPartnerSession) {
-      // Preserve the exact session count I just replied to
+    } else if (
+      state.myState.lastPartnerSession &&
+      todayStr(state.myState.lastPartnerSession.lastTs) === today
+    ) {
+      // Preserve today's replied session count until UTC+8 midnight
       state.latestPartnerSession = state.myState.lastPartnerSession;
     } else {
-      const allPartnerSessions = groupIntoSessions(state.partnerState.pings);
-      state.latestPartnerSession = allPartnerSessions.length
-        ? allPartnerSessions[allPartnerSessions.length - 1]
+      const todayPartnerPings = state.partnerState.pings.filter((ts) => todayStr(ts) === today);
+      const todaySessions = groupIntoSessions(todayPartnerPings);
+      state.latestPartnerSession = todaySessions.length
+        ? todaySessions[todaySessions.length - 1]
         : null;
     }
 
@@ -677,9 +724,9 @@
       state.partnerState.day = today;
       state.partnerState.sentToday = 0;
     }
-    if (typeof msg.sentToday === 'number') {
+    if (typeof msg.sentToday === 'number' && msg.day === today) {
       state.partnerState.sentToday = Math.max(state.partnerState.sentToday, msg.sentToday);
-    } else {
+    } else if (today === todayStr()) {
       state.partnerState.sentToday += 1;
     }
     if (typeof msg.totalSent === 'number') {
@@ -1109,9 +1156,12 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && activeRoute && mqttClient && mqttClient.connected) {
-      publishPresence(true);
-      publishProbe();
+    if (!document.hidden && activeRoute) {
+      checkDayRollover();
+      if (mqttClient && mqttClient.connected) {
+        publishPresence(true);
+        publishProbe();
+      }
     }
   });
 
@@ -1153,6 +1203,7 @@
     state.myState = { day: todayStr(), sentToday: 0, totalSent: 0, lastPingTs: 0, lastSeenTs: 0, lastPartnerSession: null, pings: [] };
 
     loadLocalState(route.room, route.role);
+    startDayRolloverWatcher();
     window.DotHistorySync?.flushPending(route.room);
     if (state.myState.pings.length > 0) {
       window.DotHistorySync?.backfillPings(route.room, route.role, state.myState.pings);

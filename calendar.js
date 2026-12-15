@@ -2,6 +2,7 @@
   'use strict';
 
   const SESSION_GAP_MS = 5 * 60 * 1000;
+  const TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // UTC+8 (Beijing Time)
   const NICK_STORAGE_KEY = 'jkcp_calendar_nicks';
 
   const els = {
@@ -59,17 +60,29 @@
     return String(n).padStart(2, '0');
   }
 
+  function utc8Parts(ts) {
+    const d = new Date(ts + TZ_OFFSET_MS);
+    return {
+      y: d.getUTCFullYear(),
+      m: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      hh: d.getUTCHours(),
+      mm: d.getUTCMinutes(),
+    };
+  }
+
   function dateKeyFromDate(d) {
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }
 
   function dateKeyFromTs(ts) {
-    return dateKeyFromDate(new Date(ts));
+    const p = utc8Parts(ts);
+    return `${p.y}-${pad2(p.m)}-${pad2(p.day)}`;
   }
 
   function formatHM(ts) {
-    const d = new Date(ts);
-    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const p = utc8Parts(ts);
+    return `${pad2(p.hh)}:${pad2(p.mm)}`;
   }
 
   function formatCNDate(key) {
@@ -156,17 +169,17 @@
     return out.sort((a, b) => a.ts - b.ts);
   }
 
-  const today = new Date();
-  const todayKey = dateKeyFromDate(today);
+  const nowUtc8 = utc8Parts(Date.now());
+  const todayKey = `${nowUtc8.y}-${pad2(nowUtc8.m)}-${pad2(nowUtc8.day)}`;
 
   const appState = {
     route: parseRoute(),
     nicks: loadNicks(),
     events: [],
     byDay: new Map(), // 'YYYY-MM-DD' -> { total, me, ta, items: [] }
-    viewYear: today.getFullYear(),
-    viewMonth: today.getMonth(), // 0..11
-    heatmapYear: today.getFullYear(),
+    viewYear: nowUtc8.y,
+    viewMonth: nowUtc8.m - 1, // 0..11
+    heatmapYear: nowUtc8.y,
     selectedDay: todayKey,
   };
 
@@ -461,7 +474,7 @@
   function renderHourlyChart() {
     const counts = new Array(24).fill(0);
     for (const evt of appState.events) {
-      const h = new Date(evt.ts).getHours();
+      const h = utc8Parts(evt.ts).hh;
       counts[h] += 1;
     }
     const maxVal = Math.max(...counts, 0);
@@ -555,9 +568,10 @@
   });
 
   els.todayBtn.addEventListener('click', () => {
-    appState.viewYear = today.getFullYear();
-    appState.viewMonth = today.getMonth();
-    appState.selectedDay = todayKey;
+    const cur = utc8Parts(Date.now());
+    appState.viewYear = cur.y;
+    appState.viewMonth = cur.m - 1;
+    appState.selectedDay = `${cur.y}-${pad2(cur.m)}-${pad2(cur.day)}`;
     renderMonthCalendar();
     renderDayTimeline();
   });
