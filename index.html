@@ -81,6 +81,8 @@
 
           <!-- Hover-only sent count above the button -->
           <span class="top-stat" id="top-stat"></span>
+          <!-- Romantic theme story day counter above the button (auto-hides #top-stat while active) -->
+          <span class="story-day" id="story-day" aria-hidden="true"></span>
 
           <!-- Discreet top-right PiP trigger: only reveals on widget hover -->
           <button
@@ -119,6 +121,8 @@
               <canvas class="rainbow-canvas" id="rainbow-canvas" aria-hidden="true"></canvas>
               <!-- Heart charge theme canvas (small light-red heart grows & deepens -> trembles -> bursts -> 1 returns) -->
               <canvas class="heart-canvas" id="heart-canvas" aria-hidden="true"></canvas>
+              <!-- 400-day romantic sunset theme canvas (walk -> 100d hug -> sit watching sunset -> kiss -> 400d heart sunset) -->
+              <canvas class="sunset-canvas" id="sunset-canvas" aria-hidden="true"></canvas>
               <!-- Partner mood emoji / short text badge on top-right of circular button -->
               <span class="mood-badge hidden" id="mood-badge" aria-hidden="true"></span>
               <!-- Hover-only label when unread -->

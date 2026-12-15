@@ -10,6 +10,7 @@
     { id: 'tennis', name: '网球' },
     { id: 'rainbow', name: '彩虹' },
     { id: 'heart', name: '心动充能' },
+    { id: 'sunset', name: '400天夕阳' },
   ];
 
   // Crisp 20x20 pixel palette for Calico Cat
@@ -2466,4 +2467,686 @@
   }
 
   window.createHeartChargeRenderer = (canvas) => new HeartChargeRenderer(canvas);
+
+  // ============================================================
+  // 400-Day Romantic Sunset Theme (400天夕阳)
+  // Two silhouettes walk closer -> embrace at Day 100 -> sit from
+  // behind watching sunset -> lean close & kiss -> freeze at
+  // Day 400 as the glowing sunset morphs into a luminous heart.
+  // ============================================================
+
+  function lerpNum(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function lerpRgbTriple(c1, c2, t) {
+    const k = clamp01(t);
+    return [
+      Math.round(c1[0] + (c2[0] - c1[0]) * k),
+      Math.round(c1[1] + (c2[1] - c1[1]) * k),
+      Math.round(c1[2] + (c2[2] - c1[2]) * k),
+    ];
+  }
+
+  function rgbCss(c, alpha = 1) {
+    return alpha >= 0.999
+      ? `rgb(${c[0]}, ${c[1]}, ${c[2]})`
+      : `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${alpha.toFixed(3)})`;
+  }
+
+  // Smooth parametric morph from a circle (morph=0) to a lush plump heart (morph=1)
+  function traceMorphSunHeart(ctx, cx, cy, radius, morph) {
+    const steps = 64;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const sinA = Math.sin(a);
+      const cosA = Math.cos(a);
+      // Circle starting at top (0, -1)
+      const circX = sinA;
+      const circY = -cosA;
+      // Normalized heart curve starting at top cleft (0, -0.31)
+      const heartX = Math.pow(sinA, 3) * 1.06;
+      const heartY = -(13 * cosA - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 15.2 - 0.08;
+      const px = cx + lerpNum(circX, heartX, morph) * radius;
+      const py = cy + lerpNum(circY, heartY, morph) * radius;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  // Standing silhouette for Phase 1 (walking) & Phase 2 (100-day embrace)
+  function drawStandingFigure(ctx, x, feetY, opts) {
+    const {
+      isHer = false,
+      facing = 1, // +1 right, -1 left
+      stride = 0, // -1..1 walk cycle
+      bob = 0,
+      lean = 0,
+      hugAmount = 0,
+      alpha = 1,
+    } = opts;
+    if (alpha <= 0.01) return;
+
+    const scale = isHer ? 0.9 : 1.0;
+    const h = 42 * scale;
+    const baseY = feetY - bob;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, baseY);
+    ctx.rotate(lean);
+
+    // Subtle sunset rim halo behind figure
+    ctx.shadowColor = 'rgba(255, 204, 148, 0.45)';
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = '#2d1c2e';
+    ctx.strokeStyle = '#2d1c2e';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Legs (graceful stride while walking, standing together when hugging)
+    const step = stride * 4.5 * (1 - hugAmount);
+    ctx.lineWidth = 3.2 * scale;
+    ctx.beginPath();
+    ctx.moveTo(-1.4 * scale, -14 * scale);
+    ctx.lineTo(-1.8 * scale - step, 0);
+    ctx.moveTo(1.4 * scale, -14 * scale);
+    ctx.lineTo(1.8 * scale + step, 0);
+    ctx.stroke();
+
+    // Torso (gentle coat/dress taper for her, clean slim silhouette for him)
+    ctx.beginPath();
+    if (isHer) {
+      ctx.moveTo(-4.2 * scale, -28 * scale);
+      ctx.quadraticCurveTo(-5.8 * scale, -18 * scale, -6.4 * scale, -9 * scale);
+      ctx.quadraticCurveTo(0, -7.5 * scale, 6.4 * scale, -9 * scale);
+      ctx.quadraticCurveTo(5.6 * scale, -18 * scale, 4.2 * scale, -28 * scale);
+      ctx.closePath();
+    } else {
+      ctx.moveTo(-4.8 * scale, -29.5 * scale);
+      ctx.lineTo(-3.8 * scale, -13 * scale);
+      ctx.lineTo(3.8 * scale, -13 * scale);
+      ctx.lineTo(4.8 * scale, -29.5 * scale);
+      ctx.closePath();
+    }
+    ctx.fill();
+
+    // Arms: relaxed swing while walking, wrapping warmly forward when hugging
+    ctx.lineWidth = 2.6 * scale;
+    const armReach = hugAmount * 7.5 * facing;
+    const armLift = hugAmount * 4.2;
+    ctx.beginPath();
+    ctx.moveTo(facing * 2.5 * scale, -26.5 * scale);
+    ctx.quadraticCurveTo(
+      facing * 5.2 * scale + armReach * 0.55,
+      -21 * scale - armLift * 0.3,
+      facing * 3.2 * scale + armReach + stride * 2.4 * (1 - hugAmount),
+      -17.5 * scale - armLift
+    );
+    ctx.stroke();
+
+    // Head
+    const headY = -h + 5.8 * scale;
+    const headR = 5.4 * scale;
+    ctx.beginPath();
+    ctx.arc(hugAmount * facing * 1.1, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flowing hair / gentle ponytail for her catching breeze
+    if (isHer) {
+      ctx.beginPath();
+      ctx.moveTo(-facing * 3.4 * scale, headY - 1.5 * scale);
+      ctx.quadraticCurveTo(
+        -facing * 9.5 * scale,
+        headY + 1.5 * scale,
+        -facing * 8.2 * scale,
+        headY + 9.5 * scale
+      );
+      ctx.quadraticCurveTo(
+        -facing * 4.5 * scale,
+        headY + 6.5 * scale,
+        -facing * 2.2 * scale,
+        headY + 3.2 * scale
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  // Seated back-view couple watching sunset (背影视角) — Phase 3, 4, 5 & Idle
+  function drawSeatedCoupleBackView(ctx, opts) {
+    const {
+      alpha = 1,
+      settleOffsetY = 0, // slides gently into frame on sit-down
+      leanTogether = 0,  // 0..1 leaning shoulder-to-shoulder (依偎)
+      kissAmount = 0,    // 0..1 turning inward for tender kiss (轻吻)
+      rimGlow = 0.65,
+      breezePhase = 0,
+    } = opts;
+    if (alpha <= 0.01) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(0, settleOffsetY);
+
+    const silhouetteCol = '#28182b';
+    const rimCol = `rgba(255, 206, 152, ${(rimGlow * 0.72).toFixed(3)})`;
+
+    // ---- Him (left seated back-view) ----
+    const himX = 81.5 + leanTogether * 1.8 + kissAmount * 2.6;
+    const himShoulderY = 143;
+    const himHeadX = himX + leanTogether * 2.2 + kissAmount * 4.2;
+    const himHeadY = 123.5 + leanTogether * 0.6 + kissAmount * 0.8;
+    const himHeadR = 10.6;
+
+    // ---- Her (right seated back-view) ----
+    const herX = 105.5 - leanTogether * 2.2 - kissAmount * 2.8;
+    const herShoulderY = 146;
+    const herHeadX = herX - leanTogether * 5.2 - kissAmount * 4.4;
+    const herHeadY = 127.5 + leanTogether * 1.4 - kissAmount * 1.2;
+    const herHeadR = 9.7;
+
+    // 1. Seated backs & rounded shoulders (merged warmly in silhouette)
+    ctx.fillStyle = silhouetteCol;
+
+    // His upper back & shoulders
+    ctx.beginPath();
+    ctx.moveTo(himX - 18, 186);
+    ctx.quadraticCurveTo(himX - 18.5, himShoulderY + 4, himX - 11.5, himShoulderY - 3.5);
+    ctx.quadraticCurveTo(himX, himShoulderY - 7.5, himX + 12.5, himShoulderY - 3);
+    ctx.quadraticCurveTo(himX + 17, himShoulderY + 6, himX + 16, 186);
+    ctx.closePath();
+    ctx.fill();
+
+    // Her upper back & softer shoulders
+    ctx.beginPath();
+    ctx.moveTo(herX - 14.5, 186);
+    ctx.quadraticCurveTo(herX - 15, herShoulderY + 3, herX - 10.5, herShoulderY - 3.2);
+    ctx.quadraticCurveTo(herX, herShoulderY - 6.8, herX + 11, herShoulderY - 2.5);
+    ctx.quadraticCurveTo(herX + 16.5, herShoulderY + 6, herX + 16, 186);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle sunset rim highlight along shoulders
+    ctx.strokeStyle = rimCol;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(himX - 13.5, himShoulderY + 1);
+    ctx.quadraticCurveTo(himX - 1, himShoulderY - 7.2, himX + 11.5, himShoulderY - 2.5);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(herX - 9, herShoulderY - 2.8);
+    ctx.quadraticCurveTo(herX + 1, herShoulderY - 6.6, herX + 12.5, herShoulderY - 0.5);
+    ctx.stroke();
+
+    // 2. His head (back-view) + gentle golden rim arc
+    ctx.save();
+    ctx.translate(himHeadX, himHeadY);
+    ctx.rotate(leanTogether * 0.12 + kissAmount * 0.16);
+
+    ctx.fillStyle = silhouetteCol;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, himHeadR, himHeadR * 1.04, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Neck connecting seamlessly
+    ctx.fillRect(-3.6, himHeadR * 0.65, 7.2, 10);
+
+    // Golden sunset hair rim light on top
+    ctx.strokeStyle = rimCol;
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.arc(0, 0, himHeadR + 0.2, -Math.PI * 0.82, -Math.PI * 0.16);
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Her head (back-view with graceful flowing hair swaying slightly in evening breeze)
+    ctx.save();
+    ctx.translate(herHeadX, herHeadY);
+    ctx.rotate(-leanTogether * 0.26 - kissAmount * 0.18);
+
+    const sway = Math.sin(breezePhase) * 1.3;
+    ctx.fillStyle = silhouetteCol;
+
+    // Long romantic hair cascade down her back/shoulder
+    ctx.beginPath();
+    ctx.moveTo(-herHeadR * 0.92, -1);
+    ctx.quadraticCurveTo(-herHeadR * 1.05, 11, -herHeadR * 0.65 + sway * 0.4, 21);
+    ctx.quadraticCurveTo(1.5 + sway, 24.5, herHeadR * 0.95 + sway, 20.5);
+    ctx.quadraticCurveTo(herHeadR * 1.25 + sway * 0.6, 10, herHeadR * 0.92, -1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Head crown
+    ctx.beginPath();
+    ctx.ellipse(0, 0, herHeadR, herHeadR * 1.02, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft sunset rim light on top of her hair
+    ctx.strokeStyle = rimCol;
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.arc(0, 0, herHeadR + 0.2, -Math.PI * 0.85, -Math.PI * 0.14);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  class Sunset400Renderer {
+    constructor(canvas, opts = {}) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      // 186x186 logical px rendered at 62x62 / 56x56 CSS px (3x Retina crisp!)
+      this.canvas.width = 186;
+      this.canvas.height = 186;
+      this.onDayLabel = typeof opts.onDayLabel === 'function' ? opts.onDayLabel : null;
+
+      this.active = false;
+      this.hasAutoPlayed = false;
+      this.isPlaying = false;
+      this.storyStart = 0;
+      this.storyDuration = 11200; // 11.2s unhurried romantic story
+      this.lastEmittedLabel = '';
+      this.labelHoldUntil = 0;
+      this.rafId = null;
+
+      // Ambient twilight stars
+      this.stars = [
+        { x: 48, y: 30, r: 1.4, phase: 0.4, speed: 1.7 },
+        { x: 74, y: 20, r: 1.1, phase: 2.1, speed: 2.2 },
+        { x: 118, y: 22, r: 1.5, phase: 1.1, speed: 1.5 },
+        { x: 142, y: 34, r: 1.2, phase: 3.3, speed: 2.0 },
+        { x: 34, y: 50, r: 1.0, phase: 4.2, speed: 1.9 },
+        { x: 152, y: 52, r: 1.15, phase: 5.0, speed: 1.6 },
+        { x: 96, y: 15, r: 1.25, phase: 0.9, speed: 2.4 },
+      ];
+
+      // Ambient floating golden bokeh motes
+      this.motes = [
+        { baseX: 54, baseY: 108, r: 1.8, speed: 0.32, drift: 7, phase: 0.2 },
+        { baseX: 78, baseY: 96, r: 1.4, speed: 0.41, drift: 6, phase: 1.7 },
+        { baseX: 110, baseY: 98, r: 1.9, speed: 0.28, drift: 8, phase: 3.1 },
+        { baseX: 132, baseY: 110, r: 1.5, speed: 0.36, drift: 6, phase: 4.5 },
+        { baseX: 93, baseY: 114, r: 1.3, speed: 0.45, drift: 5, phase: 2.4 },
+      ];
+    }
+
+    emitLabel(text) {
+      if (text === this.lastEmittedLabel) return;
+      this.lastEmittedLabel = text;
+      if (this.onDayLabel) {
+        this.onDayLabel(text);
+      }
+    }
+
+    setState({ active }) {
+      const next = Boolean(active);
+      const becameActive = next && !this.active;
+      this.active = next;
+      if (this.active) {
+        if (becameActive && !this.hasAutoPlayed) {
+          this.hasAutoPlayed = true;
+          this.triggerStory();
+        } else {
+          this.ensureLoop();
+        }
+      } else {
+        this.stopLoop();
+        this.emitLabel('');
+      }
+    }
+
+    // Non-interruptible while playing so rapid clicks won't cut the story short
+    triggerStory() {
+      if (!this.active || this.isPlaying) return;
+      this.isPlaying = true;
+      this.storyStart = performance.now();
+      this.labelHoldUntil = 0;
+      this.ensureLoop();
+    }
+
+    ensureLoop() {
+      if (this.rafId) return;
+      const tick = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        this.draw(now);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      this.isPlaying = false;
+      this.labelHoldUntil = 0;
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+
+      let t = 1; // 1 = serene frozen Day 400 finale
+      if (this.isPlaying) {
+        t = (now - this.storyStart) / this.storyDuration;
+        if (t >= 1) {
+          t = 1;
+          this.isPlaying = false;
+          this.labelHoldUntil = now + 4200; // Keep "400天 ♥" glowing gently for 4.2s
+          this.emitLabel('400天 ♥');
+        } else {
+          this.updateStoryLabel(t);
+        }
+      } else if (this.labelHoldUntil > 0 && now >= this.labelHoldUntil) {
+        this.labelHoldUntil = 0;
+        this.emitLabel('');
+      }
+
+      const sec = now * 0.001;
+      const cx = 93;
+      const cy = 93;
+
+      ctx.clearRect(0, 0, 186, 186);
+
+      // Clip entire romantic miniature inside the circular button
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 91, 0, Math.PI * 2);
+      ctx.clip();
+
+      // ---- 1. Sky Gradient (transitions from golden afternoon -> deep romantic rose-violet dusk) ----
+      const skyP = easeInOutQuad(clamp01(t / 0.88));
+      let topCol, midCol, horCol;
+      if (skyP < 0.42) {
+        const k = skyP / 0.42;
+        topCol = lerpRgbTriple([244, 192, 170], [182, 126, 162], k);
+        midCol = lerpRgbTriple([253, 222, 184], [244, 158, 134], k);
+        horCol = lerpRgbTriple([255, 242, 212], [255, 212, 148], k);
+      } else {
+        const k = (skyP - 0.42) / 0.58;
+        topCol = lerpRgbTriple([182, 126, 162], [88, 66, 120], k);
+        midCol = lerpRgbTriple([244, 158, 134], [218, 114, 140], k);
+        horCol = lerpRgbTriple([255, 212, 148], [255, 198, 134], k);
+      }
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, 116);
+      skyGrad.addColorStop(0, rgbCss(topCol));
+      skyGrad.addColorStop(0.55, rgbCss(midCol));
+      skyGrad.addColorStop(1, rgbCss(horCol));
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, 186, 118);
+
+      // ---- 2. Twinkling Twilight Stars (emerge softly after Day 180) ----
+      const starVis = clamp01((t - 0.48) / 0.32);
+      if (starVis > 0.01) {
+        for (const s of this.stars) {
+          const tw = 0.45 + 0.55 * Math.sin(sec * s.speed + s.phase);
+          ctx.fillStyle = `rgba(255, 248, 232, ${(starVis * tw * 0.88).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // ---- 3. Soft Drifting Twilight Clouds ----
+      const drawCloud = (x, y, w, h, alpha) => {
+        ctx.save();
+        const cg = ctx.createLinearGradient(x, y - h, x, y + h);
+        cg.addColorStop(0, `rgba(255, 234, 218, ${(alpha * 0.55).toFixed(3)})`);
+        cg.addColorStop(1, `rgba(255, 196, 146, ${(alpha * 0.9).toFixed(3)})`);
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+      const drift1 = ((sec * 2.2) % 210) - 24;
+      const drift2 = ((sec * 1.5 + 95) % 210) - 24;
+      drawCloud(drift1, 44, 34, 5.5, 0.34);
+      drawCloud(drift2, 59, 26, 4.2, 0.28);
+
+      // ---- 4. Sunset Sun -> Glowing Heart Morph (Day 400 finale!) ----
+      const heartMorph = easeInOutQuad(clamp01((t - 0.78) / 0.16));
+      const sunY = lerpNum(68, 76, easeInOutQuad(clamp01(t / 0.78))) - heartMorph * 2;
+      const breathe = 1 + Math.sin(sec * 2.1) * (0.025 + heartMorph * 0.02);
+      const sunR = lerpNum(18.5, 22.5, heartMorph) * breathe;
+
+      // Soft expansive radial sunset glow halo
+      const haloR = lerpNum(56, 72, heartMorph) * breathe;
+      const haloGrad = ctx.createRadialGradient(cx, sunY, 4, cx, sunY, haloR);
+      haloGrad.addColorStop(0, `rgba(255, 246, 216, ${(0.82 + heartMorph * 0.12).toFixed(3)})`);
+      haloGrad.addColorStop(0.32, heartMorph > 0.2
+        ? `rgba(255, 174, 152, ${(0.48 + heartMorph * 0.16).toFixed(3)})`
+        : 'rgba(255, 206, 138, 0.52)');
+      haloGrad.addColorStop(0.7, 'rgba(244, 142, 138, 0.14)');
+      haloGrad.addColorStop(1, 'rgba(244, 142, 138, 0)');
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(cx, sunY, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle sunbeams pulsing around the 400-day heart sunset
+      if (heartMorph > 0.15) {
+        ctx.save();
+        ctx.translate(cx, sunY);
+        const rayAlpha = heartMorph * (0.14 + 0.06 * Math.sin(sec * 1.8));
+        ctx.strokeStyle = `rgba(255, 232, 188, ${rayAlpha.toFixed(3)})`;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + sec * 0.08;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * 29, Math.sin(ang) * 29);
+          ctx.lineTo(Math.cos(ang) * 44, Math.sin(ang) * 44);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Luminous sun / morphed heart body
+      ctx.save();
+      const bodyGrad = ctx.createRadialGradient(cx, sunY - 4, 2, cx, sunY + 4, sunR * 1.25);
+      bodyGrad.addColorStop(0, '#fffdf5');
+      bodyGrad.addColorStop(0.55, heartMorph > 0.3 ? '#ffd0b6' : '#ffe3a8');
+      bodyGrad.addColorStop(1, heartMorph > 0.3 ? '#ff8e9e' : '#ffb878');
+      ctx.shadowColor = heartMorph > 0.3
+        ? 'rgba(255, 148, 162, 0.72)'
+        : 'rgba(255, 204, 128, 0.65)';
+      ctx.shadowBlur = 12;
+      traceMorphSunHeart(ctx, cx, sunY, sunR, heartMorph);
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+      ctx.restore();
+
+      // ---- 5. Shimmering Golden Lake Horizon (y = 108..146) ----
+      const waterGrad = ctx.createLinearGradient(0, 108, 0, 148);
+      waterGrad.addColorStop(0, rgbCss(lerpRgbTriple(horCol, [242, 152, 132], 0.25)));
+      waterGrad.addColorStop(0.55, rgbCss(lerpRgbTriple(midCol, [118, 72, 108], 0.45)));
+      waterGrad.addColorStop(1, '#4c304a');
+      ctx.fillStyle = waterGrad;
+      ctx.fillRect(0, 108, 186, 44);
+
+      // Gentle dancing sunset reflection ripples on water
+      for (let i = 0; i < 7; i++) {
+        const ry = 112 + i * 4.2;
+        const rw = (28 - i * 3.0) * (0.9 + 0.14 * Math.sin(sec * 2.4 + i * 1.1));
+        const rx = cx + Math.sin(sec * 1.7 + i * 1.5) * 2.6;
+        const ra = (0.58 - i * 0.065) * (0.85 + 0.15 * Math.sin(sec * 3 + i));
+        ctx.fillStyle = heartMorph > 0.3
+          ? `rgba(255, 204, 186, ${ra.toFixed(3)})`
+          : `rgba(255, 232, 178, ${ra.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, Math.max(4, rw), 1.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // ---- 6. Foreground Hillside Knoll ----
+      const hillY = lerpNum(134, 138, easeInOutQuad(clamp01((t - 0.38) / 0.12)));
+      ctx.beginPath();
+      ctx.moveTo(0, 186);
+      ctx.lineTo(0, hillY + 10);
+      ctx.quadraticCurveTo(cx, hillY - 12, 186, hillY + 10);
+      ctx.lineTo(186, 186);
+      ctx.closePath();
+      const hillGrad = ctx.createLinearGradient(0, hillY - 10, 0, 186);
+      hillGrad.addColorStop(0, '#3c253b');
+      hillGrad.addColorStop(1, '#231426');
+      ctx.fillStyle = hillGrad;
+      ctx.fill();
+
+      // Delicate warm golden rim on the hillside crest
+      ctx.strokeStyle = 'rgba(255, 206, 152, 0.35)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(0, hillY + 10);
+      ctx.quadraticCurveTo(cx, hillY - 12, 186, hillY + 10);
+      ctx.stroke();
+
+      // ---- 7. Act-by-Act Couple Choreography ----
+      // Standing walk + Day 100 hug (t: 0.00 -> 0.45, crossfades out 0.39 -> 0.47)
+      if (t < 0.48) {
+        const standAlpha = t < 0.39 ? 1 : 1 - easeInOutQuad((t - 0.39) / 0.09);
+        const walkP = easeOutCubic(clamp01(t / 0.25));
+        const hugP = easeInOutQuad(clamp01((t - 0.23) / 0.07));
+
+        const himX = lerpNum(24, 88.5, walkP) + hugP * 1.8;
+        const herX = lerpNum(162, 97.5, walkP) - hugP * 1.8;
+        const strideCycle = t < 0.25 ? Math.sin(t * 58) : 0;
+        const bob = t < 0.25 ? Math.abs(Math.sin(t * 58)) * 2.1 : 0;
+
+        // Warm golden aura halo right at Day 100 hug!
+        if (hugP > 0.05) {
+          const hugAura = ctx.createRadialGradient(cx, 114, 2, cx, 114, 34);
+          hugAura.addColorStop(0, `rgba(255, 224, 172, ${(hugP * standAlpha * 0.65).toFixed(3)})`);
+          hugAura.addColorStop(1, 'rgba(255, 188, 148, 0)');
+          ctx.fillStyle = hugAura;
+          ctx.beginPath();
+          ctx.arc(cx, 114, 34, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rising embrace sparkles
+          for (let i = 0; i < 5; i++) {
+            const sp = clamp01((t - 0.25 - i * 0.015) / 0.14);
+            if (sp > 0 && sp < 1) {
+              const sx = cx + Math.sin(i * 2.3) * 16;
+              const sy = 108 - easeOutCubic(sp) * 34;
+              const sa = Math.sin(sp * Math.PI) * standAlpha * 0.9;
+              ctx.fillStyle = `rgba(255, 240, 198, ${sa.toFixed(3)})`;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        drawStandingFigure(ctx, himX, hillY + 2, {
+          isHer: false,
+          facing: 1,
+          stride: strideCycle,
+          bob,
+          lean: hugP * 0.09,
+          hugAmount: hugP,
+          alpha: standAlpha,
+        });
+        drawStandingFigure(ctx, herX, hillY + 2, {
+          isHer: true,
+          facing: -1,
+          stride: -strideCycle,
+          bob,
+          lean: -hugP * 0.11,
+          hugAmount: hugP,
+          alpha: standAlpha,
+        });
+      }
+
+      // Seated Back-View Couple (t >= 0.40 through Day 400 & Idle Freeze)
+      if (t >= 0.40) {
+        const sitIn = easeOutCubic(clamp01((t - 0.40) / 0.10));
+        // Cozy leaning shoulder-to-shoulder (依偎) grows from t = 0.50 -> 0.62 and stays gently in finale
+        const leanIn = easeInOutQuad(clamp01((t - 0.50) / 0.10));
+        // Tender kiss window (轻吻): t = 0.62 -> 0.76 (peaks cleanly around 0.67..0.71)
+        let kissP = 0;
+        if (t >= 0.62 && t <= 0.77) {
+          if (t < 0.67) {
+            kissP = easeInOutQuad((t - 0.62) / 0.05);
+          } else if (t <= 0.72) {
+            kissP = 1;
+          } else {
+            kissP = 1 - easeInOutQuad((t - 0.72) / 0.05);
+          }
+        }
+
+        drawSeatedCoupleBackView(ctx, {
+          alpha: sitIn,
+          settleOffsetY: (1 - sitIn) * 18,
+          leanTogether: lerpNum(0.08, 0.85, leanIn) * (1 - kissP * 0.35),
+          kissAmount: kissP,
+          rimGlow: 0.65 + heartMorph * 0.35,
+          breezePhase: sec * 1.3,
+        });
+
+        // Delicate floating mini-heart rising gently during the kiss!
+        if (t >= 0.64 && t <= 0.80) {
+          const kp = (t - 0.64) / 0.16;
+          const kx = cx + Math.sin(kp * Math.PI * 1.5) * 4;
+          const ky = 115 - easeOutCubic(kp) * 26;
+          const ka = Math.sin(kp * Math.PI) * 0.92;
+          drawHeartShape(ctx, kx, ky, 7.5 + kp * 2.5, '#ff9fae', ka, 0, false);
+        }
+      }
+
+      // ---- 8. Romantic Floating Golden Bokeh Motes ----
+      const moteVis = clamp01((t - 0.25) / 0.2);
+      if (moteVis > 0.02) {
+        for (const m of this.motes) {
+          const cycle = (sec * m.speed + m.phase) % 1;
+          const mx = m.baseX + Math.sin(cycle * Math.PI * 2 + m.phase) * m.drift;
+          const my = m.baseY - cycle * 44;
+          const ma = Math.sin(cycle * Math.PI) * moteVis * (0.45 + heartMorph * 0.3);
+          ctx.fillStyle = `rgba(255, 236, 190, ${ma.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Delicate warm champagne inner vignette ring so the circular button feels like a glass snowglobe
+      ctx.strokeStyle = 'rgba(255, 240, 222, 0.42)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 90, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    updateStoryLabel(t) {
+      if (t < 0.25) {
+        const day = Math.max(1, Math.min(99, Math.round(1 + (t / 0.25) * 98)));
+        this.emitLabel(`第 ${day} 天`);
+      } else if (t < 0.40) {
+        this.emitLabel('100天 · 相恋');
+      } else if (t < 0.78) {
+        const p = (t - 0.40) / 0.38;
+        const day = Math.max(101, Math.min(399, Math.round(101 + p * 298)));
+        this.emitLabel(`第 ${day} 天`);
+      } else {
+        this.emitLabel('400天 ♥');
+      }
+    }
+  }
+
+  window.createSunset400Renderer = (canvas, opts) => new Sunset400Renderer(canvas, opts);
 })();

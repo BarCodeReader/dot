@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.9.1';
+  const APP_VERSION = '1.10.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -37,6 +37,7 @@
     updateDot: document.getElementById('update-dot'),
     moodToggleBtn: document.getElementById('mood-toggle-btn'),
     topStat: document.getElementById('top-stat'),
+    storyDay: document.getElementById('story-day'),
     pipBtn: document.getElementById('pip-btn'),
     rippleLayer: document.getElementById('ripple-layer'),
     missBtn: document.getElementById('miss-btn'),
@@ -46,6 +47,7 @@
     tennisCanvas: document.getElementById('tennis-canvas'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
+    sunsetCanvas: document.getElementById('sunset-canvas'),
     moodBadge: document.getElementById('mood-badge'),
     btnLabel: document.getElementById('btn-label'),
     whisperText: document.getElementById('whisper-text'),
@@ -269,6 +271,17 @@
   const heartRenderer =
     els.heartCanvas && typeof window.createHeartChargeRenderer === 'function'
       ? window.createHeartChargeRenderer(els.heartCanvas)
+      : null;
+
+  const sunsetRenderer =
+    els.sunsetCanvas && typeof window.createSunset400Renderer === 'function'
+      ? window.createSunset400Renderer(els.sunsetCanvas, {
+          onDayLabel: (text) => {
+            if (!els.storyDay) return;
+            els.storyDay.textContent = text || '';
+            els.lampWidget.classList.toggle('show-story-day', Boolean(text));
+          },
+        })
       : null;
 
   const auraRenderer =
@@ -845,6 +858,12 @@
       });
     }
 
+    if (sunsetRenderer) {
+      sunsetRenderer.setState({
+        active: state.theme === 'sunset',
+      });
+    }
+
     if (auraRenderer) {
       auraRenderer.setUnread(state.hasUnread);
     }
@@ -1106,6 +1125,9 @@
     }
     if (heartRenderer) {
       heartRenderer.triggerCharge();
+    }
+    if (sunsetRenderer) {
+      sunsetRenderer.triggerStory();
     }
     if (auraRenderer && wasReplying) {
       auraRenderer.triggerBurst();

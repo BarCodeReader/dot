@@ -1,5 +1,5 @@
 {
-  "version": "1.9.1",
+  "version": "1.10.0",
   "files": [
     "index.html",
     "styles.css",
@@ -8,5 +8,5 @@
     "supabase-config.js",
     "supabase-sync.js"
   ],
-  "notes": "将在线绿点、心情灰点开关、更新黄点统一竖排收拢在浮窗右侧，画面更整洁克制"
+  "notes": "新增浪漫纪念主题「400天夕阳」：两人从两侧走近、100天相拥、坐看夕阳背影依偎轻吻、定格400天爱心夕阳"
 }

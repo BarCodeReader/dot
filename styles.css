@@ -674,7 +674,8 @@ body.is-native-widget .lamp-widget[data-theme="dj"] .miss-btn.is-native-hover {
 .lamp-widget[data-theme="dj"] .btn-label,
 .lamp-widget[data-theme="tennis"] .btn-label,
 .lamp-widget[data-theme="rainbow"] .btn-label,
-.lamp-widget[data-theme="heart"] .btn-label {
+.lamp-widget[data-theme="heart"] .btn-label,
+.lamp-widget[data-theme="sunset"] .btn-label {
   padding: 3px 8px;
   border-radius: 999px;
   background: rgba(251, 250, 247, 0.94);
@@ -779,6 +780,47 @@ body.is-native-widget .lamp-widget[data-theme="heart"][data-unread="true"] .miss
   filter: blur(0.6px);
 }
 
+/* 400-Day Romantic Sunset Theme Canvas */
+.sunset-canvas {
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.24s ease, filter 0.24s ease;
+  z-index: 2;
+}
+
+.lamp-widget[data-theme="sunset"] .sunset-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="sunset"] .core-dot {
+  display: none;
+}
+
+.lamp-widget[data-theme="sunset"] .miss-btn,
+.lamp-widget[data-theme="sunset"] .miss-btn:hover,
+.lamp-widget[data-theme="sunset"] .miss-btn:active,
+body.is-native-widget .lamp-widget[data-theme="sunset"] .miss-btn.is-native-hover {
+  background: transparent;
+  border-color: rgba(235, 166, 138, 0.34);
+  box-shadow: 0 4px 16px rgba(178, 102, 118, 0.22), 0 1px 4px rgba(120, 72, 92, 0.12);
+}
+
+.lamp-widget[data-theme="sunset"][data-unread="true"] .miss-btn {
+  border-color: rgba(244, 174, 128, 0.58);
+  box-shadow: 0 0 18px var(--warm-glow), 0 0 8px rgba(244, 152, 138, 0.35);
+}
+
+body:not(.is-native-widget) .lamp-widget[data-theme="sunset"][data-unread="true"] .miss-btn:hover .sunset-canvas,
+body:not(.is-native-widget) .lamp-widget[data-theme="sunset"][data-unread="true"] .miss-btn:focus-visible .sunset-canvas,
+body.is-native-widget .lamp-widget[data-theme="sunset"][data-unread="true"] .miss-btn.is-native-hover .sunset-canvas {
+  opacity: 0.45;
+  filter: blur(0.5px);
+}
+
 /* Label ONLY appears on hover when unread red dot is present */
 .btn-label {
   position: relative;
@@ -879,6 +921,36 @@ body.is-native-widget .lamp-widget[data-unread="true"] .miss-btn.is-native-hover
   left: 24px;
   right: 24px;
   transform: translateY(-2px);
+}
+
+.story-day {
+  position: absolute;
+  top: 7px;
+  left: 10px;
+  right: 16px;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: #b66054;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.28s ease, transform 0.28s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.lamp-widget.show-story-day .story-day:not(:empty) {
+  opacity: 0.96;
+  transform: translateY(0);
+}
+
+.lamp-widget.show-story-day .top-stat {
+  opacity: 0 !important;
 }
 
 .whisper-text {
@@ -1095,7 +1167,8 @@ body.is-native-widget .luck-canvas {
   height: 44px;
 }
 
-body.is-native-widget .rainbow-canvas {
+body.is-native-widget .rainbow-canvas,
+body.is-native-widget .sunset-canvas {
   width: 56px;
   height: 56px;
 }
@@ -1159,7 +1232,8 @@ body.is-native-widget .btn-label {
   font-size: 10.5px;
 }
 
-body.is-native-widget .top-stat {
+body.is-native-widget .top-stat,
+body.is-native-widget .story-day {
   top: 5px;
   left: 12px;
   right: 16px;
