@@ -87,6 +87,8 @@ struct UpdateManifest: Codable {
     let version: String
     let files: [String]
     let notes: String?
+    let appVersion: String?
+    let appZip: String?
 }
 
 func compareSemVer(_ a: String, _ b: String) -> Int {
@@ -492,6 +494,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var receiveThemeAnim = Prefs.receiveThemeAnim
     private var showPartnerMood = Prefs.showPartnerMood
     private var myCity = Prefs.savedCity
+    private var customActions: [(title: String, js: String)] = []
     private var moodPresets: [(emoji: String, name: String)] = [
         ("😊", "开心"),
         ("😠", "生气"),
@@ -749,6 +752,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             menu.addItem(cityItem)
         }
 
+        for act in customActions {
+            let item = NSMenuItem(title: act.title, action: #selector(runCustomActionMenuItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = act.js
+            menu.addItem(item)
+        }
+
         // My Mood submenu
         let moodTitle = (myMoodEnabled && !myMoodValue.isEmpty) ? "我的心情（\(myMoodValue)）" : "我的心情（已关闭）"
         let moodMenuItem = NSMenuItem(title: moodTitle, action: nil, keyEquivalent: "")
@@ -1003,6 +1013,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                 moodPresets = parsed
             }
         }
+        if let rawActions = body["customActions"] as? [[String: Any]] {
+            customActions = rawActions.compactMap { dict -> (String, String)? in
+                guard let title = dict["title"] as? String, let js = dict["js"] as? String,
+                      !title.isEmpty, !js.isEmpty else { return nil }
+                return (title, js)
+            }
+        }
         updateStatusBarIcon()
         webView.syncHoverWithLiveCursor()
     }
@@ -1059,8 +1076,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                 return
             }
 
-            let localVer = self.localServer?.activeVersion ?? "1.1.0"
-            let hasNewer = compareSemVer(remote.version, localVer) > 0
+            let bundleVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
+            let localVer = self.localServer?.activeVersion ?? bundleVer
+            let needsApp = self.needsNativeAppUpdate(remote)
+            let hasNewer = needsApp || compareSemVer(remote.version, localVer) > 0
 
             DispatchQueue.main.async {
                 if hasNewer {
@@ -1083,11 +1102,20 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }.resume()
     }
 
+    private func needsNativeAppUpdate(_ manifest: UpdateManifest) -> Bool {
+        guard let remoteAppVer = manifest.appVersion, !remoteAppVer.isEmpty else { return false }
+        let bundleVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
+        return compareSemVer(remoteAppVer, bundleVer) > 0
+    }
+
     private func promptAndApplyUpdate(_ manifest: UpdateManifest) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "发现新版本 v\(manifest.version)"
-        alert.informativeText = manifest.notes ?? "包含新皮肤或体验优化，点击立即热升级（无需重装）。"
+        let suffix = needsNativeAppUpdate(manifest)
+            ? "\n\n（本次包含客户端更新，将自动下载覆盖并重启 Dot，原有配置与记录全部保留）"
+            : ""
+        alert.informativeText = (manifest.notes ?? "包含新皮肤或体验优化，点击立即升级。") + suffix
         alert.alertStyle = .informational
         alert.addButton(withTitle: "立即升级")
         alert.addButton(withTitle: "稍后再说")
@@ -1098,6 +1126,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     @objc private func performHotUpdate() {
         guard let manifest = pendingUpdate, !isUpdating else { return }
+        if needsNativeAppUpdate(manifest) {
+            performNativeAppUpdate(manifest)
+            return
+        }
         isUpdating = true
 
         let filesToFetch = manifest.files.isEmpty
@@ -1193,6 +1225,141 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                 }
             }
         }
+    }
+
+    private func performNativeAppUpdate(_ manifest: UpdateManifest) {
+        let targetAppURL = Bundle.main.bundleURL
+        let parentDir = targetAppURL.deletingLastPathComponent()
+        guard FileManager.default.isWritableFile(atPath: parentDir.path) else {
+            showInfoAlert(
+                title: "无法自动覆盖当前位置",
+                message: "请先将 Dot.app 拖到「应用程序」文件夹后再点击升级。"
+            )
+            return
+        }
+
+        isUpdating = true
+        let ts = Int(Date().timeIntervalSince1970)
+        let zipName = (manifest.appZip?.isEmpty == false ? manifest.appZip! : "Dot.zip")
+        guard let zipURL = URL(string: "\(Prefs.updateBaseURL)/\(zipName)?t=\(ts)") else {
+            isUpdating = false
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let fm = FileManager.default
+            let workDir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+                .appendingPathComponent("dot_app_update_\(ts)", isDirectory: true)
+            let localZip = workDir.appendingPathComponent("Dot.zip")
+            let extractDir = workDir.appendingPathComponent("extracted", isDirectory: true)
+
+            let fail: (String) -> Void = { msg in
+                try? fm.removeItem(at: workDir)
+                DispatchQueue.main.async {
+                    self.isUpdating = false
+                    self.showInfoAlert(title: "自动升级失败", message: msg)
+                }
+            }
+
+            do {
+                try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+
+                var req = URLRequest(url: zipURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
+                req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+                let sem = DispatchSemaphore(value: 0)
+                var fetchedData: Data?
+                var statusCode = 0
+                var netErr: Error?
+
+                URLSession.shared.dataTask(with: req) { data, resp, err in
+                    fetchedData = data
+                    statusCode = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    netErr = err
+                    sem.signal()
+                }.resume()
+                sem.wait()
+
+                guard netErr == nil, statusCode == 200, let zipData = fetchedData, zipData.count > 50_000 else {
+                    fail("下载新客户端失败（HTTP \(statusCode)），请稍后重试。")
+                    return
+                }
+                try zipData.write(to: localZip)
+
+                let unzip = Process()
+                unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                unzip.arguments = ["-xk", localZip.path, extractDir.path]
+                try unzip.run()
+                unzip.waitUntilExit()
+                guard unzip.terminationStatus == 0 else {
+                    fail("解压新客户端失败，请稍后重试。")
+                    return
+                }
+
+                let newAppURL = extractDir.appendingPathComponent("Dot.app", isDirectory: true)
+                let newBinURL = newAppURL.appendingPathComponent("Contents/MacOS/Dot")
+                guard fm.isExecutableFile(atPath: newBinURL.path) else {
+                    fail("下载的安装包结构异常，已取消替换。")
+                    return
+                }
+
+                let xattr = Process()
+                xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+                xattr.arguments = ["-dr", "com.apple.quarantine", newAppURL.path]
+                try? xattr.run()
+                xattr.waitUntilExit()
+
+                let scriptURL = workDir.appendingPathComponent("apply_update.sh")
+                let scriptBody = """
+                #!/bin/bash
+                OLD_PID="$1"
+                TARGET_APP="$2"
+                NEW_APP="$3"
+                WORK_DIR="$4"
+                for i in $(seq 1 40); do
+                  if ! kill -0 "$OLD_PID" 2>/dev/null; then break; fi
+                  sleep 0.15
+                done
+                BACKUP_APP="${TARGET_APP}.old_backup"
+                rm -rf "$BACKUP_APP"
+                if mv "$TARGET_APP" "$BACKUP_APP" && mv "$NEW_APP" "$TARGET_APP"; then
+                  rm -rf "$BACKUP_APP"
+                else
+                  if [ -d "$BACKUP_APP" ] && [ ! -d "$TARGET_APP" ]; then
+                    mv "$BACKUP_APP" "$TARGET_APP"
+                  fi
+                fi
+                /usr/bin/xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
+                /usr/bin/open -n "$TARGET_APP"
+                rm -rf "$WORK_DIR"
+                """
+                try scriptBody.write(to: scriptURL, atomically: true, encoding: .utf8)
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+                let runner = Process()
+                runner.executableURL = URL(fileURLWithPath: "/bin/bash")
+                runner.arguments = [
+                    scriptURL.path,
+                    String(ProcessInfo.processInfo.processIdentifier),
+                    targetAppURL.path,
+                    newAppURL.path,
+                    workDir.path,
+                ]
+                try runner.run()
+
+                DispatchQueue.main.async {
+                    self.quitApp()
+                }
+            } catch {
+                fail(error.localizedDescription)
+            }
+        }
+    }
+
+    @objc private func runCustomActionMenuItem(_ sender: NSMenuItem) {
+        guard let js = sender.representedObject as? String, !js.isEmpty else { return }
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     private func showInfoAlert(title: String, message: String) {

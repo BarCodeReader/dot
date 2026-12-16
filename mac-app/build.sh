@@ -183,9 +183,9 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.15.0</string>
+  <string>1.16.0</string>
   <key>CFBundleVersion</key>
-  <string>36</string>
+  <string>37</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSUIElement</key>
@@ -207,7 +207,8 @@ rm -rf "${TMP_BUILD}"
 ZIP_PATH="${SCRIPT_DIR}/${APP_NAME}.zip"
 rm -f "${ZIP_PATH}"
 ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE}" "${ZIP_PATH}"
+cp "${ZIP_PATH}" "${WEB_SRC_DIR}/${APP_NAME}.zip"
 
 echo "Done: ${APP_BUNDLE}"
-echo "Zip : ${ZIP_PATH}"
+echo "Zip : ${ZIP_PATH} (also copied to ${WEB_SRC_DIR}/${APP_NAME}.zip for GitHub Pages auto-update)"
 du -sh "${APP_BUNDLE}" "${ZIP_PATH}"

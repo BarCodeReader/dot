@@ -1,5 +1,7 @@
 {
-  "version": "1.15.0",
+  "version": "1.16.0",
+  "appVersion": "1.16.0",
+  "appZip": "Dot.zip",
   "files": [
     "index.html",
     "styles.css",
@@ -11,5 +13,5 @@
     "calendar.css",
     "calendar.js"
   ],
-  "notes": "新增「天气水晶球」主题：实时展示 TA 所在城市天气（晴/多云/雨/雪/星夜），点击触发浪漫天气彩蛋（雨天撑暖伞、晴天飘花瓣、多云丁达尔金光、雪天摇球、夜空许愿流星）"
+  "notes": "新增原生客户端一键自动升级：点小黄点升级可自动下载 Dot.zip、覆盖并重启，以后再也不用手动发 zip"
 }
