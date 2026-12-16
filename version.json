@@ -1,5 +1,5 @@
 {
-  "version": "1.12.3",
+  "version": "1.12.4",
   "files": [
     "index.html",
     "styles.css",
@@ -11,5 +11,5 @@
     "calendar.css",
     "calendar.js"
   ],
-  "notes": "网球与网球对打主题升级为真实 3D 球面翻滚旋转：经典马鞍形白色球缝与绒毛纹理随球体三维透视自然绕边隐现"
+  "notes": "修复网球对打等待对方回球（等 TA 回球…）时误亮未读暖光的问题"
 }

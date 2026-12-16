@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.12.3';
+  const APP_VERSION = '1.12.4';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -622,12 +622,23 @@
     }
   };
 
+  function isAwaitingRallyDisplay(activeTheme = guestTheme || state.theme) {
+    return (
+      activeTheme === 'rally' &&
+      Boolean(state.rally) &&
+      !state.rally.pending &&
+      !state.rally.mustShoot &&
+      isAwaitingPartner()
+    );
+  }
+
   function notifyNativeHost() {
     try {
       const handler = window.webkit?.messageHandlers?.dotState;
       if (!handler) return;
+      const showUnread = state.hasUnread && !isAwaitingRallyDisplay();
       handler.postMessage({
-        unread: state.hasUnread,
+        unread: showUnread,
         unreadSessions: state.unreadSessionCount,
         online: state.connected && state.partnerOnline,
         connected: state.connected,
@@ -953,9 +964,10 @@
 
   function renderWidget() {
     const activeTheme = guestTheme || state.theme;
+    const showUnread = state.hasUnread && !isAwaitingRallyDisplay(activeTheme);
     els.lampWidget.dataset.theme = activeTheme;
     els.lampWidget.classList.toggle('is-guest-theme', Boolean(guestTheme));
-    els.lampWidget.dataset.unread = String(state.hasUnread);
+    els.lampWidget.dataset.unread = String(showUnread);
     els.lampWidget.dataset.update = String(state.updateAvailable);
     els.lampWidget.dataset.connected = String(state.connected);
     els.lampWidget.dataset.online = String(state.partnerOnline);
@@ -1043,12 +1055,12 @@
     }
 
     if (auraRenderer) {
-      auraRenderer.setUnread(state.hasUnread);
+      auraRenderer.setUnread(showUnread);
     }
 
     els.topStat.textContent = buildTopStats();
     els.whisperText.textContent = whisperOverride || buildFooterStats();
-    updateTabIndicator(state.hasUnread, state.connected && state.partnerOnline);
+    updateTabIndicator(showUnread, state.connected && state.partnerOnline);
     renderRallyUI(activeTheme);
     notifyNativeHost();
   }
@@ -1505,6 +1517,10 @@
       state.rally.mustShoot = false;
       // Partner's tie means TA will keep the rally going -> I wait for TA's next ball
       state.rally.awaitingSince = msg.outcome === 'tie' ? Date.now() : 0;
+      if (msg.outcome === 'tie') {
+        state.myState.lastSeenTs = Math.max(state.myState.lastSeenTs || 0, Number(msg.ts || Date.now()));
+        saveLocalState();
+      }
       const outcomeMine = msg.outcome === 'win' ? 'lose' : msg.outcome === 'lose' ? 'win' : 'tie';
       if (canAnimate) {
         rallyRenderer.play({ type: 'incoming' });
