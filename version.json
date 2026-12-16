@@ -1,12 +1,15 @@
 {
-  "version": "1.11.2",
+  "version": "1.12.0",
   "files": [
     "index.html",
     "styles.css",
     "app.js",
     "themes.js",
     "supabase-config.js",
-    "supabase-sync.js"
+    "supabase-sync.js",
+    "calendar.html",
+    "calendar.css",
+    "calendar.js"
   ],
-  "notes": "「心动充能」同步给对方时完整播放「蓄力长大→震动膨胀→满屏爆开→一颗回归」整段动画，且不改变对方原本的充能进度"
+  "notes": "新增「网球对打」双人互动主题；想念日历改为本地秒开（不依赖 GitHub Pages）；长按或双击右侧灰点可直接切换 6 种心情"
 }

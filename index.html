@@ -117,6 +117,8 @@
               <canvas class="dj-canvas" id="dj-canvas" aria-hidden="true"></canvas>
               <!-- Tennis theme canvas (tennis ball + racket swing hit launch) -->
               <canvas class="tennis-canvas" id="tennis-canvas" aria-hidden="true"></canvas>
+              <!-- Tennis rally theme canvas (two-player flat / slice / topspin duel with score) -->
+              <canvas class="rally-canvas" id="rally-canvas" aria-hidden="true"></canvas>
               <!-- Rainbow theme canvas (monochrome/translucent at rest -> vivid solid rainbow on unread) -->
               <canvas class="rainbow-canvas" id="rainbow-canvas" aria-hidden="true"></canvas>
               <!-- Heart charge theme canvas (small light-red heart grows & deepens -> trembles -> bursts -> 1 returns) -->
@@ -132,6 +134,27 @@
 
           <!-- Discreet status whisper: only visible on hover -->
           <span class="whisper-text" id="whisper-text"></span>
+
+          <!-- Tennis rally shot picker (flat beats slice, slice beats topspin, topspin beats flat) -->
+          <div class="rally-chips" id="rally-chips" aria-label="选择击球">
+            <button type="button" class="rally-chip" data-shot="flat" title="平击（赢削球）">平</button>
+            <button type="button" class="rally-chip" data-shot="slice" title="削球（赢上旋）">削</button>
+            <button type="button" class="rally-chip" data-shot="topspin" title="上旋（赢平击）">旋</button>
+          </div>
+
+          <!-- Inline mini mood picker (double-click or long-press gray dot; works even after hot-update only) -->
+          <div class="mood-picker" id="mood-picker" aria-label="选择心情">
+            <div class="mood-picker-grid">
+              <button type="button" class="mood-opt" data-mood="😊" data-label="开心" title="开心">😊</button>
+              <button type="button" class="mood-opt" data-mood="😠" data-label="生气" title="生气">😠</button>
+              <button type="button" class="mood-opt" data-mood="😣" data-label="烦恼" title="烦恼">😣</button>
+              <button type="button" class="mood-opt" data-mood="🍚" data-label="吃饭" title="吃饭">🍚</button>
+              <button type="button" class="mood-opt" data-mood="💼" data-label="开会" title="开会">💼</button>
+              <button type="button" class="mood-opt" data-mood="🥰" data-label="幸福" title="幸福">🥰</button>
+              <button type="button" class="mood-opt mood-opt-off" data-mood="__off__" title="关闭心情">关</button>
+              <button type="button" class="mood-opt mood-opt-close" data-mood="__close__" title="返回">✕</button>
+            </div>
+          </div>
         </div>
       </div>
 

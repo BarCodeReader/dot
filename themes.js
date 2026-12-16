@@ -8,6 +8,7 @@
     { id: 'luck', name: 'luck' },
     { id: 'dj', name: 'DJ 打碟' },
     { id: 'tennis', name: '网球' },
+    { id: 'rally', name: '网球对打' },
     { id: 'rainbow', name: '彩虹' },
     { id: 'heart', name: '心动充能' },
     { id: 'sunset', name: '400天夕阳' },
@@ -1691,6 +1692,312 @@
   }
 
   window.createTennisRenderer = (canvas) => new TennisRenderer(canvas);
+
+  // ============================================================
+  // Tennis Rally (网球对打): flat > slice > topspin > flat
+  // Clips are queued and played sequentially; never interrupted.
+  // ============================================================
+  const RALLY_SHOT_META = {
+    flat: { label: '平', name: '平击', rgb: [242, 184, 48] },
+    slice: { label: '削', name: '削球', rgb: [84, 152, 236] },
+    topspin: { label: '旋', name: '上旋', rgb: [240, 112, 84] },
+  };
+  window.DOT_RALLY_SHOTS = RALLY_SHOT_META;
+
+  function quadPoint(p0, p1, p2, t) {
+    const u = 1 - t;
+    return [
+      u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0],
+      u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1],
+    ];
+  }
+
+  const RALLY_PATHS = {
+    flat: { ctrl: [130, 62], end: [196, 34] },
+    slice: { ctrl: [122, 4], end: [198, 28] },
+    topspin: { ctrl: [86, -54], end: [194, 70] },
+  };
+
+  class RallyRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.canvas.width = 168;
+      this.canvas.height = 168;
+      this.active = false;
+      this.incoming = false;
+      this.queue = [];
+      this.clip = null;
+      this.rafId = null;
+    }
+
+    get isAnimating() {
+      return Boolean(this.clip) || this.queue.length > 0;
+    }
+
+    setState({ active, incoming }) {
+      this.active = Boolean(active);
+      this.incoming = Boolean(incoming);
+      if (!this.active) {
+        this.stopLoop();
+        this.queue = [];
+        this.clip = null;
+        return;
+      }
+      if (this.incoming || this.clip) {
+        this.ensureLoop();
+      } else {
+        this.draw(performance.now());
+      }
+    }
+
+    // clip: { type: 'hit', shot } | { type: 'incoming' } | { type: 'result', lines, tone }
+    play(clip) {
+      if (!this.active) return;
+      const durations = { hit: 1150, incoming: 950, result: 2900 };
+      this.queue.push({ ...clip, duration: durations[clip.type] || 1000 });
+      if (!this.clip) this.nextClip();
+      this.ensureLoop();
+    }
+
+    nextClip() {
+      const next = this.queue.shift();
+      this.clip = next ? { ...next, start: performance.now() } : null;
+    }
+
+    ensureLoop() {
+      if (this.rafId) return;
+      const tick = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        if (this.clip && now - this.clip.start >= this.clip.duration) {
+          this.nextClip();
+        }
+        this.draw(now);
+        if (this.clip || this.incoming) {
+          this.rafId = requestAnimationFrame(tick);
+        } else {
+          this.rafId = null;
+        }
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 168, 168);
+      const clip = this.clip;
+      if (!clip) {
+        this.drawRest(now);
+        return;
+      }
+      const t = clamp01((now - clip.start) / clip.duration);
+      if (clip.type === 'hit') this.drawHit(t, clip.shot);
+      else if (clip.type === 'incoming') this.drawIncoming(t);
+      else if (clip.type === 'result') this.drawResult(t, clip, now);
+    }
+
+    drawRest(now) {
+      if (this.incoming) {
+        const sec = now / 1000;
+        const bounce = Math.abs(Math.sin(sec * 4.2)) * 6;
+        const pulse = 0.5 + 0.5 * Math.sin(sec * 4.2);
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(84, 84, 60 + pulse * 4, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(246, 162, 84, ${(0.35 + pulse * 0.35).toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+        drawTennisBall(ctx, 84, 86 - bounce, 46, sec * 0.6, 1, 1, 1);
+      } else {
+        drawTennisBall(this.ctx, 84, 84, 50, -0.22, 1, 1, 1);
+      }
+    }
+
+    drawTrail(path, p, rgb) {
+      const ctx = this.ctx;
+      const start = [80, 90];
+      for (let i = 7; i >= 1; i--) {
+        const tp = p - i * 0.035;
+        if (tp <= 0) continue;
+        const [x, y] = quadPoint(start, path.ctrl, path.end, tp);
+        const a = (1 - i / 8) * 0.55;
+        ctx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(2, 18 * (1 - tp) * (1 - i / 10)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    drawHit(t, shot) {
+      const ctx = this.ctx;
+      const meta = RALLY_SHOT_META[shot] || RALLY_SHOT_META.flat;
+      const path = RALLY_PATHS[shot] || RALLY_PATHS.flat;
+      const impact = 0.36;
+
+      // Racket swing (cock back -> whip -> follow through)
+      let racketAlpha = 0;
+      let racketAngle = -0.7;
+      if (t >= 0.04 && t <= 0.7) {
+        if (t < 0.22) {
+          const p = easeOutCubic((t - 0.04) / 0.18);
+          racketAlpha = p;
+          racketAngle = -0.8 + p * 0.14;
+        } else if (t < 0.42) {
+          const p = easeInOutQuad((t - 0.22) / 0.2);
+          racketAlpha = 1;
+          racketAngle = -0.66 + p * 1.95;
+        } else {
+          const p = easeOutCubic((t - 0.42) / 0.28);
+          racketAlpha = 1 - p;
+          racketAngle = 1.29 + p * 0.35;
+        }
+      }
+
+      if (t < impact) {
+        // Ball settles & shrinks into the strike zone
+        const p = easeInOutQuad(t / impact);
+        drawTennisBall(ctx, 84 - p * 4, 84 + p * 6, 50 - p * 24, -0.22, 1, 1, 1);
+      } else if (t < 0.86) {
+        const p = (t - impact) / (0.86 - impact);
+        const eased = shot === 'flat' ? p : easeInOutQuad(p);
+        this.drawTrail(path, eased, meta.rgb);
+        const [x, y] = quadPoint([80, 90], path.ctrl, path.end, eased);
+        const spin = shot === 'slice' ? -p * 9 : shot === 'topspin' ? p * 14 : p * 4;
+        drawTennisBall(ctx, x, y, Math.max(6, 26 * (1 - p * 0.65)), spin, 1, 1, 1);
+      } else {
+        const p = easeOutCubic((t - 0.86) / 0.14);
+        drawTennisBall(ctx, 84, 84, 50 * p, -0.22, 1, 1, p);
+      }
+
+      drawTennisRacket(ctx, 34, 150, racketAngle, racketAlpha);
+
+      // Big shot glyph pops after impact
+      if (t > 0.38 && t < 0.95) {
+        const p = (t - 0.38) / 0.57;
+        const a = p < 0.2 ? p / 0.2 : p > 0.75 ? (1 - p) / 0.25 : 1;
+        const s = 1 + easeOutBack(Math.min(1, p / 0.3)) * 0.15;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, a);
+        ctx.translate(48, 40);
+        ctx.scale(s, s);
+        ctx.font = '700 38px -apple-system, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeText(meta.label, 0, 0);
+        ctx.fillStyle = `rgb(${meta.rgb[0]}, ${meta.rgb[1]}, ${meta.rgb[2]})`;
+        ctx.fillText(meta.label, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    drawIncoming(t) {
+      const ctx = this.ctx;
+      // Mystery ball flies in from the far court (type stays hidden!)
+      const start = [150, 14];
+      const ctrl = [120, 30];
+      const end = [84, 86];
+      const p = easeInOutQuad(clamp01(t / 0.8));
+      for (let i = 6; i >= 1; i--) {
+        const tp = p - i * 0.04;
+        if (tp <= 0) continue;
+        const [x, y] = quadPoint(start, ctrl, end, tp);
+        ctx.fillStyle = `rgba(214, 226, 96, ${((1 - i / 7) * 0.4).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 6 + tp * 30 * (1 - i / 10), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const [x, y] = quadPoint(start, ctrl, end, p);
+      let sx = 1;
+      let sy = 1;
+      if (t > 0.8) {
+        const q = (t - 0.8) / 0.2;
+        const squash = Math.sin(q * Math.PI) * 0.14;
+        sx = 1 + squash;
+        sy = 1 - squash;
+      }
+      drawTennisBall(ctx, x, y, 8 + p * 38, p * 6, sx, sy, 1);
+    }
+
+    drawResult(t, clip, now) {
+      const ctx = this.ctx;
+      const a = t < 0.1 ? t / 0.1 : t > 0.9 ? (1 - t) / 0.1 : 1;
+      drawTennisBall(ctx, 84, 84, 50, -0.22, 1, 1, 1);
+
+      const tones = {
+        win: [84, 168, 104],
+        lose: [222, 98, 116],
+        tie: [226, 150, 60],
+        game: [196, 132, 40],
+      };
+      const tone = tones[clip.tone] || tones.tie;
+      const pop = 0.9 + easeOutBack(Math.min(1, t / 0.18)) * 0.1;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.translate(84, 84);
+      ctx.scale(pop, pop);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 66, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 253, 248, 0.95)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(${tone[0]}, ${tone[1]}, ${tone[2]}, 0.75)`;
+      ctx.stroke();
+
+      const lines = clip.lines || [];
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (lines[0]) {
+        ctx.font = '600 19px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillStyle = '#6f6a62';
+        ctx.fillText(lines[0], 0, -34);
+      }
+      if (lines[1]) {
+        const big = lines[1];
+        const size = big.length > 6 ? 28 : 38;
+        ctx.font = `800 ${size}px -apple-system, "SF Pro Rounded", "PingFang SC", sans-serif`;
+        ctx.fillStyle = '#2f2c28';
+        ctx.fillText(big, 0, 2);
+      }
+      if (lines[2]) {
+        ctx.font = '700 19px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillStyle = `rgb(${tone[0]}, ${tone[1]}, ${tone[2]})`;
+        ctx.fillText(lines[2], 0, 37);
+      }
+      ctx.restore();
+
+      // Celebration sparkles for a won point / game
+      if (clip.tone === 'win' || clip.tone === 'game') {
+        const sec = now / 1000;
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + sec * 0.6;
+          const r = 72 + Math.sin(sec * 3 + i) * 4;
+          ctx.fillStyle = `rgba(${tone[0]}, ${tone[1]}, ${tone[2]}, ${(0.55 * a).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(84 + Math.cos(ang) * r, 84 + Math.sin(ang) * r, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  window.createRallyRenderer = (canvas) => new RallyRenderer(canvas);
 
   // =========================================================================
   // Ambient Warm Aura & Radiating Stardust Particles (replaces anxious red dot)

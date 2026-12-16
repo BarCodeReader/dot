@@ -460,6 +460,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("luck", "luck"),
         ("dj", "DJ 打碟"),
         ("tennis", "网球"),
+        ("rally", "网球对打"),
         ("rainbow", "彩虹"),
         ("heart", "心动充能"),
         ("sunset", "400天夕阳"),
@@ -1164,9 +1165,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         } else if currentURLString.contains("room=") {
             fragment = currentURLString
         }
-        let targetStr = fragment.isEmpty
-            ? "\(Prefs.updateBaseURL)/calendar.html"
-            : "\(Prefs.updateBaseURL)/calendar.html#\(fragment)"
+        let baseURL: String
+        if let port = localServer?.port, port > 0 {
+            baseURL = "http://127.0.0.1:\(port)/calendar.html"
+        } else {
+            baseURL = "\(Prefs.updateBaseURL)/calendar.html"
+        }
+        let targetStr = fragment.isEmpty ? baseURL : "\(baseURL)#\(fragment)"
         if let url = URL(string: targetStr) {
             NSWorkspace.shared.open(url)
         }

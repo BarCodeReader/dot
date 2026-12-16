@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.11.2';
+  const APP_VERSION = '1.12.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -74,6 +74,9 @@
     luckCanvas: document.getElementById('luck-canvas'),
     djCanvas: document.getElementById('dj-canvas'),
     tennisCanvas: document.getElementById('tennis-canvas'),
+    rallyCanvas: document.getElementById('rally-canvas'),
+    rallyChips: document.getElementById('rally-chips'),
+    moodPicker: document.getElementById('mood-picker'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
     sunsetCanvas: document.getElementById('sunset-canvas'),
@@ -290,6 +293,11 @@
   const tennisRenderer =
     els.tennisCanvas && typeof window.createTennisRenderer === 'function'
       ? window.createTennisRenderer(els.tennisCanvas)
+      : null;
+
+  const rallyRenderer =
+    els.rallyCanvas && typeof window.createRallyRenderer === 'function'
+      ? window.createRallyRenderer(els.rallyCanvas)
       : null;
 
   const rainbowRenderer =
@@ -518,6 +526,10 @@
       case 'tennis':
         tennisRenderer?.triggerHit();
         break;
+      case 'rally':
+        // Guest preview only (partner is not on the rally theme): show a ball flying in
+        rallyRenderer?.play({ type: 'incoming' });
+        break;
       case 'rainbow':
         rainbowRenderer?.triggerBloom();
         break;
@@ -548,6 +560,8 @@
         return Boolean(djRenderer && djRenderer.scratchActive);
       case 'tennis':
         return Boolean(tennisRenderer && tennisRenderer.isAnimating);
+      case 'rally':
+        return Boolean(rallyRenderer && rallyRenderer.isAnimating);
       case 'rainbow':
         return Boolean(rainbowRenderer && rainbowRenderer.flashUntil > now);
       case 'heart':
@@ -564,6 +578,8 @@
     if (!themeId || themeId === 'minimal') return;
     if (!getAvailableThemes().some((t) => t.id === themeId)) return;
     if (guestTheme) return; // Non-interruptible: an incoming partner animation is already playing
+    // Both on the rally theme: the dedicated rally channel drives the real duel animation
+    if (themeId === 'rally' && state.theme === 'rally') return;
 
     if (themeId === state.theme) {
       triggerThemeAnimation(themeId);
@@ -640,6 +656,7 @@
     connected: false,
     transportLabel: '连接中',
     partnerOnline: false,
+    rally: defaultRallyState(),
     myMood: {
       enabled: false,
       value: '😊',
@@ -999,6 +1016,13 @@
       });
     }
 
+    if (rallyRenderer) {
+      rallyRenderer.setState({
+        active: activeTheme === 'rally',
+        incoming: Boolean(state.rally && state.rally.pending),
+      });
+    }
+
     if (rainbowRenderer) {
       rainbowRenderer.setState({
         active: activeTheme === 'rainbow',
@@ -1025,6 +1049,7 @@
     els.topStat.textContent = buildTopStats();
     els.whisperText.textContent = whisperOverride || buildFooterStats();
     updateTabIndicator(state.hasUnread, state.connected && state.partnerOnline);
+    renderRallyUI(activeTheme);
     notifyNativeHost();
   }
 
@@ -1038,6 +1063,8 @@
       partnerState: `${TOPIC_PREFIX}/${room}/state/${activeRoute.partner}`,
       myMood: `${TOPIC_PREFIX}/${room}/mood/${activeRoute.role}`,
       partnerMood: `${TOPIC_PREFIX}/${room}/mood/${activeRoute.partner}`,
+      myRally: `${TOPIC_PREFIX}/${room}/rally/${activeRoute.role}`,
+      partnerRally: `${TOPIC_PREFIX}/${room}/rally/${activeRoute.partner}`,
       myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
       partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
     };
@@ -1228,6 +1255,268 @@
     }
   }
 
+  // ---------------- Tennis Rally (网球对打) ----------------
+  // flat beats slice, slice beats topspin, topspin beats flat. Incoming shot types stay hidden until resolved.
+  const RALLY_BEATS = { flat: 'slice', slice: 'topspin', topspin: 'flat' };
+  const RALLY_LABELS = { flat: '平', slice: '削', topspin: '旋' };
+  const RALLY_NAMES = { flat: '平击', slice: '削球', topspin: '上旋' };
+  const RALLY_POINT_NAMES = ['0', '15', '30', '40'];
+  const RALLY_AWAIT_TIMEOUT_MS = 30 * 60 * 1000;
+  let rallyLabelShown = false;
+  let rallyAutoPickTimer = null;
+
+  function defaultRallyState() {
+    return {
+      score: { a: { p: 0, g: 0 }, b: { p: 0, g: 0 } },
+      pending: null, // { id, shot, ts } — partner's hidden ball waiting for my return
+      mustShoot: false, // after a tie, I keep the rally going with a fresh shot
+      awaitingSince: 0, // I hit; waiting for partner
+      processed: [],
+    };
+  }
+
+  function rallyStorageKey(room, role) {
+    return `jkcp_rally_${room}_${role}`;
+  }
+
+  function normalizeRallyScore(raw) {
+    const fix = (s) => ({
+      p: Math.max(0, Math.floor(Number(s?.p) || 0)),
+      g: Math.max(0, Math.floor(Number(s?.g) || 0)),
+    });
+    return { a: fix(raw?.a), b: fix(raw?.b) };
+  }
+
+  function loadRallyState(room, role) {
+    state.rally = defaultRallyState();
+    try {
+      const raw = JSON.parse(localStorage.getItem(rallyStorageKey(room, role)) || 'null');
+      if (raw) {
+        state.rally.score = normalizeRallyScore(raw.score);
+        state.rally.pending = raw.pending && RALLY_BEATS[raw.pending.shot] ? raw.pending : null;
+        state.rally.mustShoot = Boolean(raw.mustShoot);
+        state.rally.awaitingSince = Number(raw.awaitingSince || 0);
+        state.rally.processed = Array.isArray(raw.processed) ? raw.processed.slice(-40) : [];
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+  }
+
+  function saveRallyState() {
+    if (!activeRoute) return;
+    try {
+      localStorage.setItem(rallyStorageKey(activeRoute.room, activeRoute.role), JSON.stringify(state.rally));
+    } catch {
+      // ignore
+    }
+  }
+
+  function isAwaitingPartner() {
+    const since = state.rally.awaitingSince || 0;
+    return since > 0 && Date.now() - since < RALLY_AWAIT_TIMEOUT_MS;
+  }
+
+  function rallyAddPoint(score, winner) {
+    const loser = winner === 'a' ? 'b' : 'a';
+    score[winner].p += 1;
+    const pw = score[winner].p;
+    const pl = score[loser].p;
+    if (pw >= 4 && pw - pl >= 2) {
+      score[winner].g += 1;
+      score.a.p = 0;
+      score.b.p = 0;
+      return winner;
+    }
+    return '';
+  }
+
+  function rallyScoreText(score, gameWinner) {
+    const me = activeRoute.role;
+    const ta = activeRoute.partner;
+    if (gameWinner) {
+      return `GAME ${score[me].g}:${score[ta].g}`;
+    }
+    const pm = score[me].p;
+    const pt = score[ta].p;
+    if (pm >= 3 && pt >= 3) {
+      if (pm === pt) return 'Deuce';
+      return pm > pt ? 'Ad 我' : 'Ad TA';
+    }
+    return `${RALLY_POINT_NAMES[Math.min(pm, 3)]}:${RALLY_POINT_NAMES[Math.min(pt, 3)]}`;
+  }
+
+  function rallyResultClip(myShot, theirShot, outcomeMine, score, gameWinner) {
+    const outcomeText = outcomeMine === 'win' ? '我得分' : outcomeMine === 'lose' ? 'TA 得分' : '相持！';
+    let tone = outcomeMine === 'win' ? 'win' : outcomeMine === 'lose' ? 'lose' : 'tie';
+    if (gameWinner) tone = gameWinner === activeRoute.role ? 'game' : 'lose';
+    const big = outcomeMine === 'tie' ? rallyScoreText(score, '') : rallyScoreText(score, gameWinner);
+    return {
+      type: 'result',
+      tone,
+      lines: [`我${RALLY_LABELS[myShot]} · TA${RALLY_LABELS[theirShot]}`, big, outcomeText],
+    };
+  }
+
+  function setRallyPicking(on) {
+    els.lampWidget.classList.toggle('rally-picking', Boolean(on));
+  }
+
+  function renderRallyUI(activeTheme) {
+    if (!els.storyDay) return;
+    if (activeTheme !== 'rally') {
+      setRallyPicking(false);
+      if (rallyLabelShown) {
+        rallyLabelShown = false;
+        if (activeTheme !== 'sunset') {
+          els.storyDay.textContent = '';
+          els.lampWidget.classList.remove('show-story-day');
+        }
+      }
+      return;
+    }
+    let label = '';
+    if (state.rally.pending) label = 'TA 来球！选回击';
+    else if (state.rally.mustShoot) label = '相持 · 继续击球';
+    else if (isAwaitingPartner()) label = '等 TA 回球…';
+    els.storyDay.textContent = label;
+    els.lampWidget.classList.toggle('show-story-day', Boolean(label));
+    rallyLabelShown = true;
+  }
+
+  function publishRally(msg) {
+    if (!activeRoute) return;
+    const payload = JSON.stringify(msg);
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myRally, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'rally', from: activeRoute.role, data: msg });
+    }
+  }
+
+  function handleRallyBallClick() {
+    if (els.lampWidget.classList.contains('rally-picking')) {
+      setRallyPicking(false);
+      return;
+    }
+    if (rallyRenderer && rallyRenderer.isAnimating) return;
+    if (!state.rally.pending && !state.rally.mustShoot && isAwaitingPartner()) {
+      flashWhisper('球在 TA 那边，等 TA 回球');
+      return;
+    }
+    setRallyPicking(true);
+  }
+
+  function chooseRallyShot(shot) {
+    if (!RALLY_BEATS[shot] || !activeRoute) return;
+    setRallyPicking(false);
+    clearTimeout(rallyAutoPickTimer);
+    if (state.rally.pending) {
+      resolveRallyReturn(shot);
+    } else {
+      sendRallyShot(shot);
+    }
+  }
+
+  function sendRallyShot(shot) {
+    state.rally.mustShoot = false;
+    state.rally.awaitingSince = Date.now();
+    const msg = {
+      id: generateMsgId(),
+      from: activeRoute.role,
+      kind: 'shot',
+      shot,
+      score: state.rally.score,
+      ts: Date.now(),
+    };
+    saveRallyState();
+    publishRally(msg);
+    rallyRenderer?.play({ type: 'hit', shot });
+    flashWhisper(`${RALLY_NAMES[shot]}出击！`);
+    sendMissYou();
+  }
+
+  function resolveRallyReturn(myShot) {
+    const theirShot = state.rally.pending.shot;
+    let outcome = 'tie';
+    if (RALLY_BEATS[myShot] === theirShot) outcome = 'win';
+    else if (RALLY_BEATS[theirShot] === myShot) outcome = 'lose';
+
+    const score = normalizeRallyScore(state.rally.score);
+    let gameWinner = '';
+    if (outcome === 'win') gameWinner = rallyAddPoint(score, activeRoute.role);
+    if (outcome === 'lose') gameWinner = rallyAddPoint(score, activeRoute.partner);
+
+    state.rally.score = score;
+    state.rally.pending = null;
+    state.rally.awaitingSince = 0;
+    state.rally.mustShoot = outcome === 'tie';
+
+    const msg = {
+      id: generateMsgId(),
+      from: activeRoute.role,
+      kind: 'result',
+      shot: myShot,
+      vs: theirShot,
+      outcome, // from the sender's (my) perspective
+      gameWinner,
+      score,
+      ts: Date.now(),
+    };
+    saveRallyState();
+    publishRally(msg);
+    rallyRenderer?.play({ type: 'hit', shot: myShot });
+    rallyRenderer?.play(rallyResultClip(myShot, theirShot, outcome, score, gameWinner));
+    sendMissYou();
+
+    if (outcome === 'tie') {
+      clearTimeout(rallyAutoPickTimer);
+      rallyAutoPickTimer = setTimeout(() => {
+        if (state.theme === 'rally' && state.rally.mustShoot && !guestTheme) {
+          setRallyPicking(true);
+        }
+      }, 4200);
+    }
+  }
+
+  function handleRallyMessage(msg) {
+    if (!msg || !activeRoute || msg.from !== activeRoute.partner || !msg.id) return;
+    if (state.rally.processed.includes(msg.id)) return;
+    state.rally.processed.push(msg.id);
+    state.rally.processed = state.rally.processed.slice(-40);
+
+    if (msg.score) {
+      state.rally.score = normalizeRallyScore(msg.score);
+    }
+    const isLive = Math.abs(Date.now() - Number(msg.ts || 0)) <= LIVE_PING_WINDOW_MS;
+    const canAnimate = isLive && state.theme === 'rally' && !guestTheme && rallyRenderer;
+
+    if (msg.kind === 'shot' && RALLY_BEATS[msg.shot]) {
+      state.rally.pending = { id: msg.id, shot: msg.shot, ts: Number(msg.ts || Date.now()) };
+      state.rally.awaitingSince = 0;
+      state.rally.mustShoot = false;
+      if (canAnimate) {
+        rallyRenderer.play({ type: 'incoming' });
+        flashWhisper('TA 发来一球，选你的回击');
+      }
+    } else if (msg.kind === 'result' && RALLY_BEATS[msg.shot] && RALLY_BEATS[msg.vs]) {
+      state.rally.pending = null;
+      state.rally.mustShoot = false;
+      // Partner's tie means TA will keep the rally going -> I wait for TA's next ball
+      state.rally.awaitingSince = msg.outcome === 'tie' ? Date.now() : 0;
+      const outcomeMine = msg.outcome === 'win' ? 'lose' : msg.outcome === 'lose' ? 'win' : 'tie';
+      if (canAnimate) {
+        rallyRenderer.play({ type: 'incoming' });
+        rallyRenderer.play(
+          rallyResultClip(msg.vs, msg.shot, outcomeMine, state.rally.score, msg.gameWinner || '')
+        );
+      }
+    }
+    saveRallyState();
+    renderWidget();
+  }
+
   function sendMissYou() {
     const now = Date.now();
     const today = todayStr(now);
@@ -1345,6 +1634,8 @@
         handleIncomingState(msg.from, msg.data);
       } else if (msg.type === 'mood') {
         handleIncomingMood(msg.from, msg.data);
+      } else if (msg.type === 'rally' && msg.from === activeRoute.partner) {
+        handleRallyMessage(msg.data);
       } else if (msg.type === 'presence' && msg.from === activeRoute.partner) {
         state.partnerOnline = Boolean(msg.online);
         renderWidget();
@@ -1446,6 +1737,8 @@
         handleIncomingState(activeRoute.role, data);
       } else if (topic === topics.partnerMood) {
         handleIncomingMood(activeRoute.partner, data);
+      } else if (topic === topics.partnerRally) {
+        handleRallyMessage(data);
       } else if (topic === topics.myMood) {
         handleIncomingMood(activeRoute.role, data);
       } else if (topic === topics.partnerPresence) {
@@ -1541,14 +1834,71 @@
   // ---------------- Event Bindings ----------------
   els.missBtn.addEventListener('click', () => {
     if (Date.now() < suppressClickUntil) return;
+    if (state.theme === 'rally' && !guestTheme) {
+      handleRallyBallClick();
+      return;
+    }
     sendMissYou();
   });
 
+  if (els.rallyChips) {
+    els.rallyChips.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const btn = e.target.closest('[data-shot]');
+      if (!btn || Date.now() < suppressClickUntil) return;
+      chooseRallyShot(btn.dataset.shot);
+    });
+  }
+
   if (els.moodToggleBtn) {
+    let longPressTimer = null;
+    let openedByHold = false;
+
+    els.moodToggleBtn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      openedByHold = false;
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        openedByHold = true;
+        els.lampWidget.classList.add('mood-picking');
+      }, 340);
+    });
+
+    const cancelHold = () => clearTimeout(longPressTimer);
+    els.moodToggleBtn.addEventListener('pointerup', cancelHold);
+    els.moodToggleBtn.addEventListener('pointerleave', cancelHold);
+    els.moodToggleBtn.addEventListener('pointercancel', cancelHold);
+
+    els.moodToggleBtn.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      clearTimeout(longPressTimer);
+      els.lampWidget.classList.add('mood-picking');
+    });
+
     els.moodToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (openedByHold) {
+        openedByHold = false;
+        return;
+      }
       if (Date.now() < suppressClickUntil) return;
       window.dotToggleMood();
+    });
+  }
+
+  if (els.moodPicker) {
+    els.moodPicker.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const btn = e.target.closest('[data-mood]');
+      if (!btn) return;
+      const val = btn.dataset.mood;
+      els.lampWidget.classList.remove('mood-picking');
+      if (val === '__close__') return;
+      if (val === '__off__') {
+        window.dotClearMood();
+        return;
+      }
+      window.dotSetMood(val, btn.dataset.label || '');
     });
   }
 
@@ -1699,6 +2049,7 @@
 
     loadLocalState(route.room, route.role);
     loadLocalMood(route.room, route.role);
+    loadRallyState(route.room, route.role);
     startDayRolloverWatcher();
     window.DotHistorySync?.flushPending(route.room);
     if (state.myState.pings.length > 0) {

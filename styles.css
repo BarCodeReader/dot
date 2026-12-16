@@ -711,6 +711,163 @@ body.is-native-widget .lamp-widget[data-theme="tennis"] .miss-btn.is-native-hove
   display: none;
 }
 
+/* Tennis Rally Theme (网球对打) */
+.rally-canvas {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.lamp-widget[data-theme="rally"] .rally-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="rally"] .core-dot {
+  display: none;
+}
+
+.lamp-widget[data-theme="rally"] .miss-btn,
+.lamp-widget[data-theme="rally"] .miss-btn:hover,
+.lamp-widget[data-theme="rally"] .miss-btn:active,
+body.is-native-widget .lamp-widget[data-theme="rally"] .miss-btn.is-native-hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.lamp-widget[data-theme="rally"][data-unread="true"] .miss-btn {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.lamp-widget[data-theme="rally"] .btn-label {
+  display: none;
+}
+
+.lamp-widget.rally-picking .rally-canvas {
+  opacity: 0.3;
+  filter: blur(0.6px);
+}
+
+.rally-chips {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.6);
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.lamp-widget.rally-picking .rally-chips {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.rally-chip {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  background: #fffdf8;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(32, 30, 26, 0.16);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.rally-chip:hover {
+  transform: scale(1.12);
+}
+
+.rally-chip:active {
+  transform: scale(0.92);
+}
+
+.rally-chip[data-shot="flat"] {
+  color: #d99a18;
+}
+
+.rally-chip[data-shot="slice"] {
+  color: #3f86d8;
+}
+
+.rally-chip[data-shot="topspin"] {
+  color: #e0603f;
+}
+
+/* Inline Mini Mood Picker (long-press / double-click gray dot) */
+.mood-picker {
+  position: absolute;
+  inset: 4px;
+  border-radius: 18px;
+  background: rgba(255, 253, 249, 0.96);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.92);
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  z-index: 12;
+}
+
+.lamp-widget.mood-picking .mood-picker {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+.mood-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 20px);
+  gap: 3px 2px;
+}
+
+.mood-opt {
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.mood-opt:hover {
+  background: rgba(34, 33, 30, 0.08);
+  transform: scale(1.12);
+}
+
+.mood-opt:active {
+  transform: scale(0.92);
+}
+
+.mood-opt-off,
+.mood-opt-close {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
 /* Rainbow Theme Canvas (Full Circular Translucent Rainbow -> Vivid Solid Circular Rainbow) */
 .rainbow-canvas {
   position: absolute;
@@ -1175,6 +1332,7 @@ body.is-native-widget .sunset-canvas {
 
 body.is-native-widget .dj-canvas,
 body.is-native-widget .tennis-canvas,
+body.is-native-widget .rally-canvas,
 body.is-native-widget .heart-canvas {
   width: 84px;
   height: 84px;
