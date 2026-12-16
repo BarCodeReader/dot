@@ -1,6 +1,6 @@
 {
-  "version": "1.18.0",
-  "appVersion": "1.18.0",
+  "version": "1.18.1",
+  "appVersion": "1.18.1",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
@@ -8,6 +8,7 @@
     "app.js",
     "fishing-art.js",
     "fish-atlas.webp",
+    "ice-scene.webp",
     "themes.js",
     "supabase-config.js",
     "supabase-sync.js",
@@ -18,5 +19,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "冰窟垂钓全面升级为 60 种博物志水彩插画图鉴（50 种海洋生物 + 10 种神秘深渊克苏鲁巨怪，深渊巨怪需连点 25 下拉起），竞技排行图鉴墙同步扩展至 60 种"
+  "notes": "冰窟垂钓背景全面升级为吉卜力水彩风手绘冰窟（含深渊克苏鲁幽紫变体）+ 水彩墨线竹木冰钓竿、复古黄铜鱼轮与精致红白木浮标"
 }

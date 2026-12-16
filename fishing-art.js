@@ -95,6 +95,12 @@
   };
   atlasImg.src = './fish-atlas.webp';
 
+  // Nano Banana watercolor ice-hole scene atlas (512x256: [0]=normal glacial ice hole, [1]=abyssal Cthulhu ice hole)
+  const sceneImg = new Image();
+  let sceneReady = false;
+  sceneImg.onload = () => { sceneReady = true; };
+  sceneImg.src = './ice-scene.webp';
+
   window.dotOnFishAtlasReady = (fn) => {
     if (typeof fn !== 'function') return;
     if (atlasReady) fn();
@@ -211,116 +217,190 @@
     drawIceHole(ctx, sec, struggling, hasSplash, isCthulhu) {
       const cx = 93;
       const cy = 93;
+      const holeY = 104;
+      const holeRx = 52;
+      const holeRy = 38;
 
       ctx.save();
       ctx.beginPath(); ctx.arc(cx, cy, 90, 0, Math.PI * 2); ctx.clip();
 
-      // 1. Snowy frost ice shelf background (slight mystical violet-ice tint for Cthulhu!)
-      const snowGrad = ctx.createRadialGradient(78, 66, 16, cx, cy, 94);
-      if (isCthulhu) {
-        snowGrad.addColorStop(0, '#eef1ff');
-        snowGrad.addColorStop(0.65, '#cfd8f4');
-        snowGrad.addColorStop(1, '#a9b6e0');
+      if (sceneReady) {
+        const sx = isCthulhu ? 256 : 0;
+        ctx.drawImage(sceneImg, sx, 0, 256, 256, 0, 0, 186, 186);
       } else {
-        snowGrad.addColorStop(0, '#f8fcff');
-        snowGrad.addColorStop(0.65, '#dfeffb');
-        snowGrad.addColorStop(1, '#bfdcf2');
-      }
-      ctx.fillStyle = snowGrad;
-      ctx.fillRect(0, 0, 186, 186);
-
-      // Subtle glacial hairline cracks on the ice shelf
-      ctx.strokeStyle = isCthulhu ? 'rgba(116, 98, 178, 0.48)' : 'rgba(126, 174, 214, 0.45)';
-      ctx.lineWidth = 1.2;
-      ctx.lineCap = 'round';
-      for (const pts of [
-        [[18, 52], [38, 62], [50, 74]],
-        [[148, 42], [132, 60], [126, 72]],
-        [[26, 140], [46, 130], [56, 122]],
-        [[154, 138], [134, 128]],
-      ]) {
-        ctx.beginPath();
-        ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-        ctx.stroke();
+        const snowGrad = ctx.createRadialGradient(78, 66, 16, cx, cy, 94);
+        snowGrad.addColorStop(0, isCthulhu ? '#eef1ff' : '#f8fcff');
+        snowGrad.addColorStop(1, isCthulhu ? '#a9b6e0' : '#bfdcf2');
+        ctx.fillStyle = snowGrad;
+        ctx.fillRect(0, 0, 186, 186);
       }
 
-      // 2. Sculpted glacial ice-rim bevel around the circular hole
-      const holeY = 98;
-      const holeRx = 56;
-      const holeRy = 44;
-
-      ctx.fillStyle = isCthulhu ? '#9aa6d8' : '#a8d3f0';
-      ctx.beginPath(); ctx.ellipse(cx, holeY - 3, holeRx + 4, holeRy + 4, 0, 0, Math.PI * 2); ctx.fill();
-
-      // 3. Deep crystal-blue (or eldritch abyssal violet-teal!) ice-hole water
+      // Live animated water ripples & splash droplets inside the painted ice hole
       ctx.save();
       ctx.beginPath(); ctx.ellipse(cx, holeY, holeRx, holeRy, 0, 0, Math.PI * 2); ctx.clip();
 
-      const waterGrad = ctx.createRadialGradient(cx, holeY - 8, 6, cx, holeY + 6, holeRx + 6);
-      if (isCthulhu) {
-        waterGrad.addColorStop(0, '#367c8a');
-        waterGrad.addColorStop(0.55, '#2b2458');
-        waterGrad.addColorStop(1, '#120d28');
-      } else {
-        waterGrad.addColorStop(0, struggling ? '#3d88ba' : '#4ba0d4');
-        waterGrad.addColorStop(0.55, '#246696');
-        waterGrad.addColorStop(1, '#123a5e');
-      }
-      ctx.fillStyle = waterGrad;
-      ctx.fillRect(cx - holeRx - 4, holeY - holeRy - 4, holeRx * 2 + 8, holeRy * 2 + 8);
-
-      ctx.strokeStyle = 'rgba(218, 240, 255, 0.72)';
-      ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.ellipse(cx, holeY - 2, holeRx - 1, holeRy - 1, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
-
-      const rippleSpeed = struggling ? 46 : 18;
+      const rippleSpeed = struggling ? 46 : 16;
       const count = struggling ? 4 : 2;
       for (let i = 0; i < count; i++) {
-        const r = ((sec * rippleSpeed + i * 18) % 44) + 6;
+        const r = ((sec * rippleSpeed + i * 19) % 42) + 6;
+        const alpha = Math.max(0, 1 - r / 48) * (struggling ? 0.68 : 0.42);
         ctx.strokeStyle = isCthulhu
-          ? `rgba(148, 244, 214, ${(Math.max(0, 1 - r / 50) * 0.65).toFixed(3)})`
-          : `rgba(220, 246, 255, ${(Math.max(0, 1 - r / 50) * (struggling ? 0.7 : 0.45)).toFixed(3)})`;
-        ctx.lineWidth = struggling ? 2.2 : 1.5;
-        ctx.beginPath(); ctx.ellipse(cx, holeY + 4, r, r * 0.56, 0, 0, Math.PI * 2); ctx.stroke();
+          ? `rgba(176, 248, 232, ${alpha.toFixed(3)})`
+          : `rgba(232, 250, 255, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = struggling ? 2.0 : 1.3;
+        ctx.beginPath(); ctx.ellipse(cx, holeY + 2, r, r * 0.58, 0, 0, Math.PI * 2); ctx.stroke();
       }
 
       if (hasSplash) {
-        ctx.fillStyle = isCthulhu ? 'rgba(170, 255, 224, 0.85)' : 'rgba(240, 252, 255, 0.85)';
-        for (let i = 0; i < 6; i++) {
-          const ang = (i / 6) * Math.PI * 2 + sec * 4;
-          ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * 18, holeY + Math.sin(ang) * 10, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = isCthulhu ? 'rgba(186, 255, 236, 0.88)' : 'rgba(245, 253, 255, 0.90)';
+        for (let i = 0; i < 7; i++) {
+          const ang = (i / 7) * Math.PI * 2 + sec * 4.5;
+          const dist = 14 + (i % 2) * 7;
+          ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * dist, holeY + Math.sin(ang) * (dist * 0.55), 2.1, 0, Math.PI * 2); ctx.fill();
         }
       }
       ctx.restore();
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.ellipse(cx, holeY, holeRx, holeRy, 0, 0, Math.PI * 2); ctx.stroke();
-
-      for (const [sx, sy, sp] of [[44, 34, 0.4], [142, 36, 1.8], [32, 118, 2.7], [150, 126, 3.9]]) {
-        const a = 0.45 + 0.55 * Math.sin(sec * 2.4 + sp);
+      // Delicate twinkling frost crystals on the snowy rim
+      for (const [sx, sy, sp] of [[42, 30, 0.4], [140, 34, 1.8], [30, 122, 2.7], [154, 128, 3.9]]) {
+        const a = 0.35 + 0.60 * Math.sin(sec * 2.4 + sp);
         ctx.fillStyle = isCthulhu
-          ? `rgba(162, 245, 222, ${a.toFixed(3)})`
+          ? `rgba(188, 248, 236, ${a.toFixed(3)})`
           : `rgba(255, 255, 255, ${a.toFixed(3)})`;
-        ctx.beginPath(); ctx.arc(sx, sy, 2.0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy, 1.8, 0, Math.PI * 2); ctx.fill();
       }
 
       ctx.restore();
     }
 
-    drawBobber(ctx, cx, cy, dip, shake) {
+    drawRodAndBobber(ctx, cx, cy, dip, shake, tension, isCthulhu) {
+      const bx = cx + shake;
+      const by = cy + dip;
+
+      // Dynamic watercolor-ink bamboo ice-fishing rod entering from upper-right edge
+      const buttX = 178;
+      const buttY = 26;
+      const bend = tension * 12 + (shake * 0.35);
+      const midX = 144;
+      const midY = 39 + bend * 0.45;
+      const tipX = 112 + shake * 0.25;
+      const tipY = 50 + bend;
+
       ctx.save();
-      ctx.translate(cx + shake, cy + dip);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, -14); ctx.quadraticCurveTo(16, -40, 44, -66); ctx.stroke();
-      ctx.fillStyle = '#ec5a5a';
-      ctx.beginPath(); ctx.arc(0, 0, 10.5, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = '#fffdf8';
-      ctx.beginPath(); ctx.arc(0, 0, 10.5, 0, Math.PI); ctx.fill();
-      ctx.strokeStyle = '#c83e3e'; ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.moveTo(0, -10.5); ctx.lineTo(0, -17); ctx.stroke();
+      ctx.beginPath(); ctx.arc(93, 93, 89, 0, Math.PI * 2); ctx.clip();
+
+      // 1. Soft watercolor cast shadow of rod over the snow & water
+      ctx.strokeStyle = 'rgba(26, 48, 72, 0.16)';
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(buttX, buttY + 12);
+      ctx.quadraticCurveTo(midX, midY + 13, tipX, tipY + 14);
+      ctx.stroke();
+
+      // 2. Delicate silk fishing line from rod tip down to bobber top
+      ctx.strokeStyle = isCthulhu ? 'rgba(218, 252, 242, 0.90)' : 'rgba(255, 255, 255, 0.88)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.quadraticCurveTo((tipX + bx) * 0.5 + (tension > 0.4 ? -2 : 5), (tipY + by - 14) * 0.5 + 3, bx, by - 14);
+      ctx.stroke();
+
+      // 3. Handcrafted golden-bamboo rod shaft (tapered, with fine ink outline + warm wood tone)
+      ctx.strokeStyle = '#4c3422';
+      ctx.lineWidth = 5.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(buttX, buttY);
+      ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+      ctx.stroke();
+
+      const rodGrad = ctx.createLinearGradient(buttX, buttY, tipX, tipY);
+      rodGrad.addColorStop(0, '#7c4e2d');
+      rodGrad.addColorStop(0.32, '#b97e48');
+      rodGrad.addColorStop(0.75, '#dfae6a');
+      rodGrad.addColorStop(1, '#f0cc8b');
+      ctx.strokeStyle = rodGrad;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(buttX, buttY);
+      ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+      ctx.stroke();
+
+      // Cork grip near upper-right edge
+      ctx.strokeStyle = '#623a1f';
+      ctx.lineWidth = 7.6;
+      ctx.beginPath();
+      ctx.moveTo(buttX, buttY);
+      ctx.lineTo(buttX - 18, buttY + 7);
+      ctx.stroke();
+      ctx.strokeStyle = '#c8925a';
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      ctx.moveTo(buttX, buttY);
+      ctx.lineTo(buttX - 17, buttY + 6.6);
+      ctx.stroke();
+
+      // Antique polished brass mini-reel mounted under the cork handle
+      const reelX = buttX - 21;
+      const reelY = buttY + 13.5;
+      ctx.fillStyle = '#4c3422';
+      ctx.beginPath(); ctx.arc(reelX, reelY, 6.2, 0, Math.PI * 2); ctx.fill();
+      const brassGrad = ctx.createRadialGradient(reelX - 1.5, reelY - 1.5, 1, reelX, reelY, 5.2);
+      brassGrad.addColorStop(0, '#fae29e');
+      brassGrad.addColorStop(0.65, '#cfa048');
+      brassGrad.addColorStop(1, '#8c6122');
+      ctx.fillStyle = brassGrad;
+      ctx.beginPath(); ctx.arc(reelX, reelY, 5.0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4c3422';
+      ctx.beginPath(); ctx.arc(reelX, reelY, 1.5, 0, Math.PI * 2); ctx.fill();
+
+      // Tiny metallic line guides along the bamboo shaft
+      for (const [gx, gy] of [[146, 40.5 + bend * 0.42], [128, 46 + bend * 0.72], [tipX, tipY]]) {
+        ctx.strokeStyle = '#5c422c';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(gx, gy + 1.8, 1.6, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // 4. Hand-painted glossy crimson-and-ivory wooden bobber
+      ctx.save();
+      ctx.translate(bx, by);
+
+      ctx.strokeStyle = isCthulhu ? 'rgba(180, 250, 232, 0.58)' : 'rgba(232, 250, 255, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(0, 3.5, 12, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.strokeStyle = '#5b2020';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, -15); ctx.stroke();
+      ctx.strokeStyle = '#e85a50';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, -14.5); ctx.stroke();
+
+      const topGrad = ctx.createRadialGradient(-3, -4, 1, 0, 0, 10.5);
+      topGrad.addColorStop(0, '#ff8e7c');
+      topGrad.addColorStop(0.45, '#e24c44');
+      topGrad.addColorStop(1, '#a82a2a');
+      ctx.fillStyle = topGrad;
+      ctx.beginPath(); ctx.arc(0, 0, 9.6, Math.PI, 0); ctx.fill();
+
+      const botGrad = ctx.createRadialGradient(-2, 3, 1, 0, 1, 10);
+      botGrad.addColorStop(0, '#fffdf7');
+      botGrad.addColorStop(0.7, '#efe8d6');
+      botGrad.addColorStop(1, '#bfb59e');
+      ctx.fillStyle = botGrad;
+      ctx.beginPath(); ctx.arc(0, 0, 9.6, 0, Math.PI); ctx.fill();
+
+      ctx.strokeStyle = '#4e2e24';
+      ctx.lineWidth = 1.35;
+      ctx.beginPath(); ctx.arc(0, 0, 9.6, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-9.5, 0); ctx.lineTo(9.5, 0); ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.beginPath(); ctx.ellipse(-3.2, -3.6, 2.4, 1.4, -0.5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.restore();
       ctx.restore();
     }
 
@@ -372,13 +452,14 @@
       this.drawIceHole(ctx, sec, vs.phase === 'fight' && vs.struggling, hasSplash, isCthulhuFight);
 
       if (vs.phase === 'idle' || vs.phase === 'escaped') {
-        this.drawBobber(ctx, cx, 98, Math.sin(sec * 2.2) * 2.5, 0);
+        this.drawRodAndBobber(ctx, cx, 104, Math.sin(sec * 2.2) * 2.2, 0, 0.08, false);
       } else if (vs.phase === 'waiting') {
-        this.drawBobber(ctx, cx, 100, Math.sin(sec * 4.8) * 3.5, 0);
+        this.drawRodAndBobber(ctx, cx, 106, Math.sin(sec * 4.8) * 3.2, 0, 0.24, false);
       } else if (vs.phase === 'fight') {
-        const shake = vs.struggling ? Math.sin(sec * 38) * 6.5 : Math.sin(sec * 16) * 2.0;
-        const dip = vs.struggling ? 7 : 3;
-        this.drawBobber(ctx, cx, 102, dip, shake);
+        const shake = vs.struggling ? Math.sin(sec * 38) * 6.0 : Math.sin(sec * 16) * 2.0;
+        const dip = vs.struggling ? 6.5 : 3.0;
+        const tension = vs.struggling ? 1.0 : 0.65;
+        this.drawRodAndBobber(ctx, cx, 108, dip, shake, tension, isCthulhuFight);
 
         const p = Math.max(0, Math.min(1, (vs.progress || 0) / 100));
         ctx.save();
