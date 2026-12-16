@@ -1333,14 +1333,15 @@
   // Precomputed true 3D unit-sphere tennis ball saddle seam & fuzzy felt points
   const TENNIS_SEAM_PTS = (() => {
     const pts = [];
-    const a = 0.44;
-    const k = 2 * Math.sqrt(a * (1 - a));
-    const n = 128;
+    const a = 0.76;
+    const b = 1 - a;
+    const k = 2 * Math.sqrt(a * b);
+    const n = 160;
     for (let i = 0; i <= n; i++) {
       const u = (i / n) * Math.PI * 2;
       pts.push([
-        a * Math.cos(u) + (1 - a) * Math.cos(3 * u),
-        a * Math.sin(u) - (1 - a) * Math.sin(3 * u),
+        a * Math.cos(u) + b * Math.cos(3 * u),
+        a * Math.sin(u) - b * Math.sin(3 * u),
         k * Math.sin(2 * u),
       ]);
     }
