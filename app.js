@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.17.0';
+  const APP_VERSION = '1.17.1';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -82,6 +82,7 @@
     dartsChips: document.getElementById('darts-chips'),
     weatherCanvas: document.getElementById('weather-canvas'),
     fishingCanvas: document.getElementById('fishing-canvas'),
+    fishingAgainBtn: document.getElementById('fishing-again-btn'),
     moodPicker: document.getElementById('mood-picker'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
@@ -1494,6 +1495,7 @@
     if (activeTheme !== 'rally') setRallyPicking(false);
     if (activeTheme !== 'rps') setRpsPicking(false);
     if (activeTheme !== 'darts') setDartsPicking(false);
+    if (activeTheme !== 'fishing') els.lampWidget.classList.remove('fishing-done');
 
     if (activeTheme !== 'rally' && activeTheme !== 'rps' && activeTheme !== 'darts' && activeTheme !== 'weather' && activeTheme !== 'fishing') {
       if (rallyLabelShown) {
@@ -1538,15 +1540,17 @@
         label = '右键设置城市';
       }
     } else if (activeTheme === 'fishing') {
+      const done = fishState.phase === 'caught' || fishState.phase === 'escaped';
+      els.lampWidget.classList.toggle('fishing-done', done);
       if (fishState.phase === 'idle') label = '冰窟垂钓 · 点甩竿';
       else if (fishState.phase === 'waiting') label = '浮标轻晃…';
       else if (fishState.phase === 'fight') {
         const left = Math.max(0, FISH_MAX_CLICKS - fishState.clicks);
         label = fishState.struggling ? `鱼在拉扯！剩${left}下` : `快连点！剩${left}下`;
       } else if (fishState.phase === 'caught' && fishState.fish) {
-        label = `${'★'.repeat(fishState.fish.rarity)}${fishState.fish.name}`;
+        label = `${'★'.repeat(fishState.fish.rarity)}${fishState.fish.name} ${fishState.fish.cm}cm`;
       } else if (fishState.phase === 'escaped') {
-        label = '滑回冰下了 · 再试';
+        label = '滑回冰下了';
       }
     }
     els.storyDay.textContent = label;
@@ -2553,7 +2557,11 @@
 
   function handleFishingClick() {
     if (!activeRoute) return;
-    if (fishState.phase === 'idle' || fishState.phase === 'caught' || fishState.phase === 'escaped') {
+    // Stay on caught/escaped fish screen until user explicitly clicks "再来"!
+    if (fishState.phase === 'caught' || fishState.phase === 'escaped') {
+      return;
+    }
+    if (fishState.phase === 'idle') {
       stopFishingLoop();
       fishState.fish = pickRandomFish();
       fishState.phase = 'waiting';
@@ -3077,6 +3085,20 @@
       if (btn.dataset.darts === 'reset') {
         window.dotResetDarts();
       }
+    });
+  }
+
+  if (els.fishingAgainBtn) {
+    els.fishingAgainBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (Date.now() < suppressClickUntil) return;
+      stopFishingLoop();
+      fishState.phase = 'idle';
+      fishState.progress = 0;
+      fishState.clicks = 0;
+      fishState.struggling = false;
+      fishState.fish = null;
+      renderWidget();
     });
   }
 

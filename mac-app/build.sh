@@ -183,9 +183,9 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.17.0</string>
+  <string>1.17.1</string>
   <key>CFBundleVersion</key>
-  <string>38</string>
+  <string>39</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSUIElement</key>
