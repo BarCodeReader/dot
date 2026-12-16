@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.12.1';
+  const APP_VERSION = '1.12.2';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';

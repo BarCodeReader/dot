@@ -1330,6 +1330,36 @@
     return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
   }
 
+  // Precomputed true 3D unit-sphere tennis ball saddle seam & fuzzy felt points
+  const TENNIS_SEAM_PTS = (() => {
+    const pts = [];
+    const a = 0.44;
+    const k = 2 * Math.sqrt(a * (1 - a));
+    const n = 128;
+    for (let i = 0; i <= n; i++) {
+      const u = (i / n) * Math.PI * 2;
+      pts.push([
+        a * Math.cos(u) + (1 - a) * Math.cos(3 * u),
+        a * Math.sin(u) - (1 - a) * Math.sin(3 * u),
+        k * Math.sin(2 * u),
+      ]);
+    }
+    return pts;
+  })();
+
+  const TENNIS_FELT_PTS = (() => {
+    const pts = [];
+    const n = 30;
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (i / (n - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = golden * i;
+      pts.push([Math.cos(theta) * r, y, Math.sin(theta) * r, (i % 2 === 0 ? 1 : -1)]);
+    }
+    return pts;
+  })();
+
   function drawTennisBall(ctx, x, y, radius, rot = 0, scaleX = 1, scaleY = 1, alpha = 1) {
     if (radius <= 0.5 || alpha <= 0.01) return;
     ctx.save();
@@ -1337,10 +1367,34 @@
     ctx.translate(x, y);
     ctx.scale(scaleX, scaleY);
 
-    // Soft drop shadow (fixed light direction)
+    // 3D tumbling Euler angles: smooth yaw + gentle pitching wobble + natural tilt
+    const yaw = rot;
+    const pitch = 0.45 + Math.sin(rot * 0.45) * 0.34;
+    const roll = 0.26 + Math.cos(rot * 0.3) * 0.14;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const cx = Math.cos(pitch);
+    const sx = Math.sin(pitch);
+    const cz = Math.cos(roll);
+    const sz = Math.sin(roll);
+
+    const project3D = (px, py, pz) => {
+      // Ry(yaw)
+      const x1 = px * cy + pz * sy;
+      const z1 = -px * sy + pz * cy;
+      // Rx(pitch)
+      const y2 = py * cx - z1 * sx;
+      const z2 = py * sx + z1 * cx;
+      // Rz(roll)
+      const x3 = x1 * cz - y2 * sz;
+      const y3 = x1 * sz + y2 * cz;
+      return [x3, y3, z2];
+    };
+
+    // Soft drop shadow (fixed overhead-left light)
     ctx.save();
-    ctx.shadowColor = 'rgba(42, 48, 22, 0.18)';
-    ctx.shadowBlur = Math.max(3, radius * 0.22);
+    ctx.shadowColor = 'rgba(42, 48, 22, 0.2)';
+    ctx.shadowBlur = Math.max(3, radius * 0.24);
     ctx.shadowOffsetY = Math.max(1.5, radius * 0.07);
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -1348,55 +1402,101 @@
     ctx.fill();
     ctx.restore();
 
-    // Clipped sphere interior with fixed sunlit shading & rotating white seams
+    // Clipped 3D sphere interior with fixed sunlit shading & true 3D rotating seam + felt
     ctx.save();
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.clip();
 
     const grad = ctx.createRadialGradient(
-      -radius * 0.32,
       -radius * 0.34,
-      radius * 0.12,
+      -radius * 0.36,
+      radius * 0.08,
       0,
       0,
-      radius * 1.1
+      radius * 1.12
     );
-    grad.addColorStop(0, '#eaf770');
-    grad.addColorStop(0.58, '#d2e443');
-    grad.addColorStop(1, '#b5c82c');
+    grad.addColorStop(0, '#eef97a');
+    grad.addColorStop(0.55, '#d2e443');
+    grad.addColorStop(0.88, '#b6ca2b');
+    grad.addColorStop(1, '#9eb220');
     ctx.fillStyle = grad;
     ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
 
-    // Classic two opposing curved white seam arcs (rotate with spin)
-    ctx.save();
-    ctx.rotate(rot);
-    const seamLineW = Math.max(1.8, radius * 0.088);
-    ctx.strokeStyle = 'rgba(255, 255, 252, 0.94)';
-    ctx.lineWidth = seamLineW;
+    // Subtle 3D rotating felt grain dots across front hemisphere
+    if (radius >= 14) {
+      const dotR = Math.max(0.8, radius * 0.028);
+      for (let i = 0; i < TENNIS_FELT_PTS.length; i++) {
+        const fp = TENNIS_FELT_PTS[i];
+        const [fx, fy, fz] = project3D(fp[0], fp[1], fp[2]);
+        if (fz <= 0.12) continue;
+        // Lambertian hint relative to top-left light (-0.5, -0.5, 0.7)
+        const lit = -0.5 * fx - 0.5 * fy + 0.7 * fz;
+        const aDot = Math.min(0.24, fz * 0.22);
+        ctx.fillStyle = lit > 0.35
+          ? `rgba(255, 255, 224, ${aDot.toFixed(3)})`
+          : `rgba(112, 130, 22, ${(aDot * 0.75).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(fx * radius, fy * radius, dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // True 3D spherical tennis seam (front hemisphere z > -0.02, with subtle felt groove shadow)
+    const seamW = Math.max(1.7, radius * 0.086);
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
-    ctx.beginPath();
-    ctx.arc(-radius * 0.96, 0, radius * 0.78, -Math.PI * 0.44, Math.PI * 0.44);
-    ctx.stroke();
+    const drawSeamPass = (strokeColor, widthScale, offsetY) => {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = seamW * widthScale;
+      let drawing = false;
+      ctx.beginPath();
+      for (let i = 0; i < TENNIS_SEAM_PTS.length; i++) {
+        const sp = TENNIS_SEAM_PTS[i];
+        const [sx3, sy3, sz3] = project3D(sp[0], sp[1], sp[2]);
+        if (sz3 > -0.03) {
+          const px = sx3 * radius;
+          const py = sy3 * radius + offsetY;
+          if (!drawing) {
+            ctx.moveTo(px, py);
+            drawing = true;
+          } else {
+            ctx.lineTo(px, py);
+          }
+        } else if (drawing) {
+          ctx.stroke();
+          ctx.beginPath();
+          drawing = false;
+        }
+      }
+      if (drawing) ctx.stroke();
+    };
 
-    ctx.beginPath();
-    ctx.arc(radius * 0.96, 0, radius * 0.78, Math.PI * 0.56, Math.PI * 1.44);
-    ctx.stroke();
-    ctx.restore();
+    // Subtle groove shadow underneath seam for tactile 3D depth
+    drawSeamPass('rgba(114, 132, 22, 0.28)', 1.24, Math.max(0.7, radius * 0.02));
+    // Crisp white felt seam
+    drawSeamPass('rgba(255, 255, 250, 0.95)', 1.0, 0);
+
+    // Subtle spherical rim ambient occlusion (darkens limb slightly for stronger 3D volume)
+    const limb = ctx.createRadialGradient(0, 0, radius * 0.68, 0, 0, radius);
+    limb.addColorStop(0, 'rgba(92, 108, 18, 0)');
+    limb.addColorStop(1, 'rgba(82, 96, 16, 0.22)');
+    ctx.fillStyle = limb;
+    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
 
     // Fixed top-left matte sunlit highlight
     ctx.beginPath();
-    ctx.ellipse(-radius * 0.3, -radius * 0.32, radius * 0.24, radius * 0.13, -Math.PI / 4, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.ellipse(-radius * 0.32, -radius * 0.34, radius * 0.25, radius * 0.13, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
     ctx.fill();
 
     ctx.restore();
 
-    // Crisp rim
+    // Crisp outer rim
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(92, 108, 22, 0.22)';
+    ctx.strokeStyle = 'rgba(92, 108, 22, 0.24)';
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
