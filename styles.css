@@ -754,7 +754,8 @@ body.is-native-widget .lamp-widget[data-theme="rally"] .miss-btn.is-native-hover
 }
 
 .rally-chips,
-.rps-chips {
+.rps-chips,
+.darts-chips {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -775,7 +776,8 @@ body.is-native-widget .lamp-widget[data-theme="rally"] .miss-btn.is-native-hover
 }
 
 .lamp-widget.rally-picking .rally-chips,
-.lamp-widget.rps-picking .rps-chips {
+.lamp-widget.rps-picking .rps-chips,
+.lamp-widget.darts-picking .darts-chips {
   opacity: 1;
   pointer-events: auto;
   transform: translate(-50%, -50%) scale(1);
@@ -860,6 +862,46 @@ body.is-native-widget .lamp-widget[data-theme="rally"] .miss-btn.is-native-hover
 
 .rps-chip:active {
   transform: scale(0.92);
+}
+
+/* Shared Dartboard Theme (丢飞镖) */
+.darts-canvas {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.lamp-widget[data-theme="darts"] .darts-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="darts"] .core-dot,
+.lamp-widget[data-theme="darts"] .btn-label {
+  display: none;
+}
+
+.lamp-widget[data-theme="darts"] .miss-btn,
+.lamp-widget[data-theme="darts"] .miss-btn:hover,
+.lamp-widget[data-theme="darts"] .miss-btn:active,
+body.is-native-widget .lamp-widget[data-theme="darts"] .miss-btn.is-native-hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  overflow: visible;
+  transform: none;
+}
+
+.lamp-widget[data-theme="darts"][data-unread="true"] .miss-btn {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.lamp-widget.darts-picking .darts-canvas {
+  opacity: 0.4;
+  filter: blur(0.6px);
 }
 
 .rally-chip {
@@ -1424,6 +1466,7 @@ body.is-native-widget .dj-canvas,
 body.is-native-widget .tennis-canvas,
 body.is-native-widget .rally-canvas,
 body.is-native-widget .rps-canvas,
+body.is-native-widget .darts-canvas,
 body.is-native-widget .heart-canvas {
   width: 84px;
   height: 84px;

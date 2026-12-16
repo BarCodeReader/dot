@@ -121,6 +121,8 @@
               <canvas class="rally-canvas" id="rally-canvas" aria-hidden="true"></canvas>
               <!-- Rock-Paper-Scissors theme canvas -->
               <canvas class="rps-canvas" id="rps-canvas" aria-hidden="true"></canvas>
+              <!-- Shared Dartboard theme canvas -->
+              <canvas class="darts-canvas" id="darts-canvas" aria-hidden="true"></canvas>
               <!-- Rainbow theme canvas (monochrome/translucent at rest -> vivid solid rainbow on unread) -->
               <canvas class="rainbow-canvas" id="rainbow-canvas" aria-hidden="true"></canvas>
               <!-- Heart charge theme canvas (small light-red heart grows & deepens -> trembles -> bursts -> 1 returns) -->
@@ -155,6 +157,11 @@
               <button type="button" class="rps-chip" data-rps="paper" title="布（赢石头）">🖐️</button>
             </div>
             <button type="button" class="game-reset-pill" data-rps="reset" title="重开剪刀石头布">重开</button>
+          </div>
+
+          <!-- Shared Dartboard reset overlay (shown when clicking board after 3 darts) -->
+          <div class="darts-chips" id="darts-chips" aria-label="飞镖操作">
+            <button type="button" class="game-reset-pill" data-darts="reset" title="拔掉飞镖重新开始">重开</button>
           </div>
 
           <!-- Inline mini mood picker (double-click or long-press gray dot; works even after hot-update only) -->

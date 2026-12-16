@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.13.1';
+  const APP_VERSION = '1.14.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -78,6 +78,8 @@
     rallyChips: document.getElementById('rally-chips'),
     rpsCanvas: document.getElementById('rps-canvas'),
     rpsChips: document.getElementById('rps-chips'),
+    dartsCanvas: document.getElementById('darts-canvas'),
+    dartsChips: document.getElementById('darts-chips'),
     moodPicker: document.getElementById('mood-picker'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
@@ -305,6 +307,11 @@
   const rpsRenderer =
     els.rpsCanvas && typeof window.createRpsRenderer === 'function'
       ? window.createRpsRenderer(els.rpsCanvas)
+      : null;
+
+  const dartsRenderer =
+    els.dartsCanvas && typeof window.createDartsRenderer === 'function'
+      ? window.createDartsRenderer(els.dartsCanvas)
       : null;
 
   const rainbowRenderer =
@@ -590,8 +597,8 @@
     if (!themeId || themeId === 'minimal') return;
     if (!getAvailableThemes().some((t) => t.id === themeId)) return;
     if (guestTheme) return; // Non-interruptible: an incoming partner animation is already playing
-    // Rally & RPS have dedicated channels that auto-switch the receiver into the game on live invites
-    if (themeId === 'rally' || themeId === 'rps') return;
+    // Rally, RPS & Darts have dedicated channels that auto-switch the receiver into the game on live invites
+    if (themeId === 'rally' || themeId === 'rps' || themeId === 'darts') return;
 
     if (themeId === state.theme) {
       triggerThemeAnimation(themeId);
@@ -652,6 +659,15 @@
     ) {
       return true;
     }
+    if (
+      activeTheme === 'darts' &&
+      activeRoute &&
+      Boolean(state.darts) &&
+      (state.darts[activeRoute.role]?.length || 0) >= 3 &&
+      (state.darts[activeRoute.partner]?.length || 0) < 3
+    ) {
+      return true;
+    }
     return false;
   }
 
@@ -692,6 +708,7 @@
     partnerOnline: false,
     rally: defaultRallyState(),
     rps: defaultRpsState(),
+    darts: defaultDartsState(),
     myMood: {
       enabled: false,
       value: '😊',
@@ -1067,6 +1084,13 @@
       });
     }
 
+    if (dartsRenderer) {
+      dartsRenderer.setState({
+        active: activeTheme === 'darts',
+        darts: buildRenderedDarts(),
+      });
+    }
+
     if (rainbowRenderer) {
       rainbowRenderer.setState({
         active: activeTheme === 'rainbow',
@@ -1111,6 +1135,8 @@
       partnerRally: `${TOPIC_PREFIX}/${room}/rally/${activeRoute.partner}`,
       myRps: `${TOPIC_PREFIX}/${room}/rps/${activeRoute.role}`,
       partnerRps: `${TOPIC_PREFIX}/${room}/rps/${activeRoute.partner}`,
+      myDarts: `${TOPIC_PREFIX}/${room}/darts/${activeRoute.role}`,
+      partnerDarts: `${TOPIC_PREFIX}/${room}/darts/${activeRoute.partner}`,
       myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
       partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
     };
@@ -1418,8 +1444,9 @@
     if (!els.storyDay) return;
     if (activeTheme !== 'rally') setRallyPicking(false);
     if (activeTheme !== 'rps') setRpsPicking(false);
+    if (activeTheme !== 'darts') setDartsPicking(false);
 
-    if (activeTheme !== 'rally' && activeTheme !== 'rps') {
+    if (activeTheme !== 'rally' && activeTheme !== 'rps' && activeTheme !== 'darts') {
       if (rallyLabelShown) {
         rallyLabelShown = false;
         if (activeTheme !== 'sunset') {
@@ -1438,6 +1465,20 @@
     } else if (activeTheme === 'rps') {
       if (state.rps.pending) label = 'TA 已出拳！选你的';
       else if (isAwaitingRps()) label = '等 TA 出拳…';
+    } else if (activeTheme === 'darts' && activeRoute) {
+      const myD = state.darts[activeRoute.role] || [];
+      const taD = state.darts[activeRoute.partner] || [];
+      const mySum = sumDarts(myD);
+      const taSum = sumDarts(taD);
+      if (myD.length === 0 && taD.length === 0) {
+        label = '按住蓄力丢镖';
+      } else if (myD.length < 3) {
+        label = `我${mySum} · TA${taSum} (剩${3 - myD.length})`;
+      } else if (taD.length < 3) {
+        label = `我${mySum} · 等TA(${taD.length}/3)`;
+      } else {
+        label = `终局 ${mySum} : ${taSum}`;
+      }
     }
     els.storyDay.textContent = label;
     els.lampWidget.classList.toggle('show-story-day', Boolean(label));
@@ -1867,6 +1908,227 @@
     renderWidget();
   }
 
+  // ---------------- Shared Dartboard (丢飞镖: 3 darts each, no waiting!) ----------------
+  const DARTS_PER_ROUND = 3;
+  let dartChargeActive = false;
+
+  function defaultDartsState() {
+    return {
+      a: [], // [{ id, nx, ny, score, ts }]
+      b: [],
+      processed: [],
+      resultShownKey: '',
+    };
+  }
+
+  function dartsStorageKey(room, role) {
+    return `jkcp_darts_${room}_${role}`;
+  }
+
+  function normalizeDartList(arr) {
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((d) => d && typeof d.nx === 'number' && typeof d.ny === 'number')
+      .slice(0, DARTS_PER_ROUND)
+      .map((d) => ({
+        id: String(d.id || generateMsgId()),
+        nx: Math.max(-0.96, Math.min(0.96, Number(d.nx))),
+        ny: Math.max(-0.96, Math.min(0.96, Number(d.ny))),
+        score: Number(d.score) || (window.dotScoreDart ? window.dotScoreDart(d.nx, d.ny) : 6),
+        ts: Number(d.ts || Date.now()),
+      }));
+  }
+
+  function loadDartsState(room, role) {
+    state.darts = defaultDartsState();
+    try {
+      const raw = JSON.parse(localStorage.getItem(dartsStorageKey(room, role)) || 'null');
+      if (raw) {
+        state.darts.a = normalizeDartList(raw.a);
+        state.darts.b = normalizeDartList(raw.b);
+        state.darts.processed = Array.isArray(raw.processed) ? raw.processed.slice(-40) : [];
+        state.darts.resultShownKey = String(raw.resultShownKey || '');
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+  }
+
+  function saveDartsState() {
+    if (!activeRoute) return;
+    try {
+      localStorage.setItem(dartsStorageKey(activeRoute.room, activeRoute.role), JSON.stringify(state.darts));
+    } catch {
+      // ignore
+    }
+  }
+
+  function sumDarts(list) {
+    return (list || []).reduce((acc, d) => acc + (Number(d.score) || 0), 0);
+  }
+
+  function buildRenderedDarts() {
+    if (!activeRoute || !state.darts) return [];
+    const me = activeRoute.role;
+    const ta = activeRoute.partner;
+    const out = [];
+    for (const d of state.darts[ta] || []) {
+      out.push({ ...d, mine: false });
+    }
+    for (const d of state.darts[me] || []) {
+      out.push({ ...d, mine: true });
+    }
+    return out;
+  }
+
+  function setDartsPicking(on) {
+    els.lampWidget.classList.toggle('darts-picking', Boolean(on));
+  }
+
+  function publishDarts(msg) {
+    if (!activeRoute) return;
+    const payload = JSON.stringify(msg);
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myDarts, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'darts', from: activeRoute.role, data: msg });
+    }
+  }
+
+  function maybeShowDartsRoundResult(delayMs = 700) {
+    if (!activeRoute || state.theme !== 'darts' || guestTheme || !dartsRenderer) return;
+    const myD = state.darts[activeRoute.role] || [];
+    const taD = state.darts[activeRoute.partner] || [];
+    if (myD.length < DARTS_PER_ROUND || taD.length < DARTS_PER_ROUND) return;
+
+    const key = `${myD.map((d) => d.id).join(',')}|${taD.map((d) => d.id).join(',')}`;
+    if (state.darts.resultShownKey === key) return;
+    state.darts.resultShownKey = key;
+    saveDartsState();
+
+    const myTotal = sumDarts(myD);
+    const theirTotal = sumDarts(taD);
+    const tone = myTotal > theirTotal ? 'win' : myTotal < theirTotal ? 'lose' : 'tie';
+    const verdict = tone === 'win' ? '我赢了！' : tone === 'lose' ? 'TA 赢了' : '平局！';
+
+    setTimeout(() => {
+      if (state.theme === 'darts' && !guestTheme && dartsRenderer) {
+        dartsRenderer.playResult(myTotal, theirTotal, verdict, tone);
+      }
+    }, delayMs);
+  }
+
+  window.dotResetDarts = () => {
+    dartChargeActive = false;
+    setDartsPicking(false);
+    const keepProcessed = state.darts ? state.darts.processed.slice(-20) : [];
+    state.darts = defaultDartsState();
+    state.darts.processed = keepProcessed;
+    dartsRenderer?.clearTransient?.();
+    saveDartsState();
+    if (activeRoute) {
+      publishDarts({
+        id: generateMsgId(),
+        from: activeRoute.role,
+        kind: 'reset',
+        ts: Date.now(),
+      });
+    }
+    flashWhisper('已拔镖重开');
+    renderWidget();
+  };
+
+  function finishDartThrow() {
+    if (!dartChargeActive || !activeRoute || !dartsRenderer) return;
+    dartChargeActive = false;
+    suppressClickUntil = Date.now() + 260;
+
+    const res = dartsRenderer.releaseCharge();
+    if (!res) return;
+
+    const myList = state.darts[activeRoute.role] || [];
+    if (myList.length >= DARTS_PER_ROUND) return;
+
+    const dart = {
+      id: generateMsgId(),
+      nx: res.nx,
+      ny: res.ny,
+      score: res.score,
+      ts: Date.now(),
+    };
+    myList.push(dart);
+    state.darts[activeRoute.role] = myList;
+    saveDartsState();
+
+    publishDarts({
+      id: dart.id,
+      from: activeRoute.role,
+      kind: 'throw',
+      dart,
+      list: myList,
+      ts: dart.ts,
+    });
+
+    dartsRenderer.playThrow({ ...dart, mine: true });
+    flashWhisper(dart.score >= 10 ? '🎯 命中红心 +10！' : `扎中 ${dart.score} 分！`);
+    sendMissYou();
+    maybeShowDartsRoundResult(720);
+  }
+
+  function handleDartsMessage(msg) {
+    if (!msg || !activeRoute || msg.from !== activeRoute.partner || !msg.id) return;
+    if (state.darts.processed.includes(msg.id)) return;
+    state.darts.processed.push(msg.id);
+    state.darts.processed = state.darts.processed.slice(-40);
+
+    const ageMs = Math.abs(Date.now() - Number(msg.ts || 0));
+    const isLive = ageMs <= LIVE_PING_WINDOW_MS;
+    const isFreshInvite = ageMs <= GAME_INVITE_SWITCH_WINDOW_MS;
+
+    if (msg.kind === 'reset') {
+      dartChargeActive = false;
+      setDartsPicking(false);
+      const keepProcessed = state.darts.processed.slice(-40);
+      state.darts = defaultDartsState();
+      state.darts.processed = keepProcessed;
+      dartsRenderer?.clearTransient?.();
+      if (isLive && state.theme === 'darts') {
+        flashWhisper('TA 拔镖重开了');
+      }
+      saveDartsState();
+      renderWidget();
+      return;
+    }
+
+    if (msg.kind === 'throw' && msg.dart) {
+      const normalizedList = Array.isArray(msg.list)
+        ? normalizeDartList(msg.list)
+        : normalizeDartList([...(state.darts[activeRoute.partner] || []), msg.dart]);
+      state.darts[activeRoute.partner] = normalizedList;
+      saveDartsState();
+
+      let autoSwitched = false;
+      if (isFreshInvite && state.theme !== 'darts') {
+        autoSwitched = autoSwitchToGameTheme('darts');
+      }
+      renderWidget();
+
+      if (isLive && state.theme === 'darts' && !guestTheme && dartsRenderer) {
+        const latest = normalizedList[normalizedList.length - 1];
+        if (latest) {
+          dartsRenderer.playThrow({ ...latest, mine: false });
+          flashWhisper(
+            autoSwitched
+              ? `TA 邀你丢飞镖（+${latest.score}）`
+              : `TA 扎中 ${latest.score} 分！`
+          );
+        }
+        maybeShowDartsRoundResult(760);
+      }
+    }
+  }
+
   function sendMissYou() {
     const now = Date.now();
     const today = todayStr(now);
@@ -1988,6 +2250,8 @@
         handleRallyMessage(msg.data);
       } else if (msg.type === 'rps' && msg.from === activeRoute.partner) {
         handleRpsMessage(msg.data);
+      } else if (msg.type === 'darts' && msg.from === activeRoute.partner) {
+        handleDartsMessage(msg.data);
       } else if (msg.type === 'presence' && msg.from === activeRoute.partner) {
         state.partnerOnline = Boolean(msg.online);
         renderWidget();
@@ -2093,6 +2357,8 @@
         handleRallyMessage(data);
       } else if (topic === topics.partnerRps) {
         handleRpsMessage(data);
+      } else if (topic === topics.partnerDarts) {
+        handleDartsMessage(data);
       } else if (topic === topics.myMood) {
         handleIncomingMood(activeRoute.role, data);
       } else if (topic === topics.partnerPresence) {
@@ -2186,6 +2452,35 @@
   }
 
   // ---------------- Event Bindings ----------------
+  els.missBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (state.theme !== 'darts' || guestTheme || !activeRoute || !dartsRenderer) return;
+    if (els.lampWidget.classList.contains('darts-picking')) return;
+    const myD = state.darts[activeRoute.role] || [];
+    if (myD.length >= DARTS_PER_ROUND) return;
+    if (dartsRenderer.startCharge()) {
+      dartChargeActive = true;
+      try {
+        els.missBtn.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (dartChargeActive) {
+      finishDartThrow();
+    }
+  });
+
+  window.addEventListener('pointercancel', () => {
+    if (dartChargeActive) {
+      dartChargeActive = false;
+      dartsRenderer?.cancelCharge();
+    }
+  });
+
   els.missBtn.addEventListener('click', () => {
     if (Date.now() < suppressClickUntil) return;
     if (state.theme === 'rally' && !guestTheme) {
@@ -2196,8 +2491,32 @@
       handleRpsClick();
       return;
     }
+    if (state.theme === 'darts' && !guestTheme) {
+      if (els.lampWidget.classList.contains('darts-picking')) {
+        setDartsPicking(false);
+        return;
+      }
+      const myD = (activeRoute && state.darts[activeRoute.role]) || [];
+      if (myD.length >= DARTS_PER_ROUND) {
+        setDartsPicking(true);
+      } else {
+        flashWhisper('按住圆盘蓄力，松手丢出飞镖！');
+      }
+      return;
+    }
     sendMissYou();
   });
+
+  if (els.dartsChips) {
+    els.dartsChips.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const btn = e.target.closest('[data-darts]');
+      if (!btn || Date.now() < suppressClickUntil) return;
+      if (btn.dataset.darts === 'reset') {
+        window.dotResetDarts();
+      }
+    });
+  }
 
   if (els.rallyChips) {
     els.rallyChips.addEventListener('click', (e) => {
@@ -2426,6 +2745,7 @@
     loadLocalMood(route.room, route.role);
     loadRallyState(route.room, route.role);
     loadRpsState(route.room, route.role);
+    loadDartsState(route.room, route.role);
     startDayRolloverWatcher();
     window.DotHistorySync?.flushPending(route.room);
     if (state.myState.pings.length > 0) {

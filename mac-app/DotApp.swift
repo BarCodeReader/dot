@@ -290,10 +290,12 @@ final class FloatingPanel: NSPanel {
 final class DraggableWebView: WKWebView {
     var buildMenu: (() -> NSMenu)?
     var onWindowMoved: ((NSPoint) -> Void)?
+    var disableButtonDrag = false
 
     private var dragStartScreenPoint: NSPoint?
     private var dragStartWindowOrigin: NSPoint?
     private var didDrag = false
+    private var startedInsideButton = false
     private var hoverTrackingArea: NSTrackingArea?
     private var lastInsideButton = false
     private var lastInsideWidget = false
@@ -360,10 +362,17 @@ final class DraggableWebView: WKWebView {
         dragStartScreenPoint = NSEvent.mouseLocation
         dragStartWindowOrigin = window?.frame.origin
         didDrag = false
+        let viewPt = convert(event.locationInWindow, from: nil)
+        let dist = hypot(viewPt.x - bounds.midX, viewPt.y - bounds.midY)
+        startedInsideButton = dist <= 30.0
         super.mouseDown(with: event)
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if disableButtonDrag && startedInsideButton {
+            super.mouseDragged(with: event)
+            return
+        }
         guard let startScreen = dragStartScreenPoint,
               let startOrigin = dragStartWindowOrigin,
               let win = window else {
@@ -462,6 +471,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("tennis", "网球"),
         ("rally", "网球对打"),
         ("rps", "剪刀石头布"),
+        ("darts", "丢飞镖"),
         ("rainbow", "彩虹"),
         ("heart", "心动充能"),
         ("sunset", "400天夕阳"),
@@ -720,6 +730,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             let resetRpsItem = NSMenuItem(title: "重开剪刀石头布", action: #selector(resetRpsMenuItem), keyEquivalent: "")
             resetRpsItem.target = self
             menu.addItem(resetRpsItem)
+        } else if currentTheme == "darts" {
+            let resetDartsItem = NSMenuItem(title: "重开丢飞镖", action: #selector(resetDartsMenuItem), keyEquivalent: "")
+            resetDartsItem.target = self
+            menu.addItem(resetDartsItem)
         }
 
         // My Mood submenu
@@ -860,6 +874,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         config.userContentController = userContent
 
         webView = DraggableWebView(frame: container.bounds, configuration: config)
+        webView.disableButtonDrag = (currentTheme == "darts")
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
@@ -924,6 +939,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         if let t = body["theme"] as? String, !t.isEmpty {
             currentTheme = t
             Prefs.savedTheme = t
+            webView.disableButtonDrag = (t == "darts")
         }
         if let rawThemes = body["themes"] as? [[String: Any]] {
             let parsed = rawThemes.compactMap { dict -> (String, String)? in
@@ -1249,6 +1265,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     @objc private func resetRpsMenuItem() {
         webView.evaluateJavaScript("window.dotResetRps?.();", completionHandler: nil)
+    }
+
+    @objc private func resetDartsMenuItem() {
+        webView.evaluateJavaScript("window.dotResetDarts?.();", completionHandler: nil)
     }
 
     @objc private func toggleShowPartnerMood() {

@@ -10,6 +10,7 @@
     { id: 'tennis', name: '网球' },
     { id: 'rally', name: '网球对打' },
     { id: 'rps', name: '剪刀石头布' },
+    { id: 'darts', name: '丢飞镖' },
     { id: 'rainbow', name: '彩虹' },
     { id: 'heart', name: '心动充能' },
     { id: 'sunset', name: '400天夕阳' },
@@ -2349,6 +2350,505 @@
   }
 
   window.createRpsRenderer = (canvas) => new RpsRenderer(canvas);
+
+  // ============================================================
+  // Shared Dartboard (丢飞镖): 3 darts each, hold-to-charge power,
+  // shared board with blue (me) & coral-pink (partner) darts!
+  // ============================================================
+  const DART_BOARD_R = 52;
+  const DART_RINGS = [
+    { r: 1.0, fill: '#faf5ea', score: 6 },
+    { r: 0.78, fill: '#cfe2ce', score: 7 },
+    { r: 0.58, fill: '#fcf8ef', score: 8 },
+    { r: 0.38, fill: '#f6bca8', score: 9 },
+    { r: 0.19, fill: '#e45862', score: 10 },
+  ];
+
+  function scoreDartNormalized(nx, ny) {
+    const dist = Math.hypot(nx, ny);
+    if (dist <= 0.19) return 10;
+    if (dist <= 0.38) return 9;
+    if (dist <= 0.58) return 8;
+    if (dist <= 0.78) return 7;
+    if (dist <= 0.96) return 6;
+    return 5;
+  }
+  window.dotScoreDart = scoreDartNormalized;
+
+  class DartsRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.canvas.width = 168;
+      this.canvas.height = 168;
+      this.active = false;
+      this.darts = []; // [{ id, nx, ny, mine, score, stuckAt }]
+      this.charging = false;
+      this.chargeStart = 0;
+      this.currentPower = 0;
+      this.currentSway = 0;
+      this.flyAnim = null; // { nx, ny, mine, score, start, duration }
+      this.resultAnim = null; // { myTotal, theirTotal, verdict, tone, start, duration }
+      this.popups = []; // [{ x, y, text, isBull, start, duration }]
+      this.rafId = null;
+    }
+
+    get isAnimating() {
+      return Boolean(this.flyAnim) || Boolean(this.resultAnim);
+    }
+
+    setState({ active, darts }) {
+      this.active = Boolean(active);
+      if (Array.isArray(darts)) {
+        this.darts = darts;
+      }
+      if (!this.active) {
+        this.charging = false;
+        this.flyAnim = null;
+        this.resultAnim = null;
+        this.popups = [];
+        this.stopLoop();
+        return;
+      }
+      this.ensureLoop();
+    }
+
+    startCharge() {
+      if (!this.active || this.charging || this.flyAnim) return false;
+      this.charging = true;
+      this.chargeStart = performance.now();
+      this.currentPower = 0;
+      this.currentSway = 0;
+      this.resultAnim = null;
+      this.ensureLoop();
+      return true;
+    }
+
+    cancelCharge() {
+      this.charging = false;
+    }
+
+    // Releases charge and computes exact normalized landing point (nx, ny) + score
+    releaseCharge() {
+      if (!this.charging) return null;
+      const now = performance.now();
+      this.updateChargeValues(now);
+      this.charging = false;
+
+      const power = this.currentPower; // 0..1 (sweet spot ~0.70)
+      const sway = this.currentSway;   // -1..1
+
+      // Vertical: 0.70 lands at bullseye (ny=0); too weak drops down (+ny), overcharge drifts high (-ny)
+      const jitterX = (Math.random() - 0.5) * 0.11;
+      const jitterY = (Math.random() - 0.5) * 0.11;
+      let nx = sway * 0.36 + jitterX;
+      let ny = (0.70 - power) * 1.38 + jitterY;
+      const d = Math.hypot(nx, ny);
+      if (d > 0.94) {
+        nx = (nx / d) * 0.94;
+        ny = (ny / d) * 0.94;
+      }
+      const score = scoreDartNormalized(nx, ny);
+      return {
+        nx: Math.round(nx * 1000) / 1000,
+        ny: Math.round(ny * 1000) / 1000,
+        score,
+      };
+    }
+
+    playThrow(dart) {
+      if (!this.active || !dart) return;
+      const now = performance.now();
+      this.flyAnim = {
+        ...dart,
+        start: now,
+        duration: 480,
+      };
+      const tx = 84 + dart.nx * DART_BOARD_R;
+      const ty = 84 + dart.ny * DART_BOARD_R;
+      this.popups.push({
+        x: tx,
+        y: ty - 8,
+        text: dart.score >= 10 ? '+10 红心!' : `+${dart.score}`,
+        isBull: dart.score >= 10,
+        start: now + 220,
+        duration: 1150,
+      });
+      this.ensureLoop();
+    }
+
+    playResult(myTotal, theirTotal, verdict, tone) {
+      if (!this.active) return;
+      this.resultAnim = {
+        myTotal,
+        theirTotal,
+        verdict,
+        tone,
+        start: performance.now(),
+        duration: 3400,
+      };
+      this.ensureLoop();
+    }
+
+    clearTransient() {
+      this.charging = false;
+      this.flyAnim = null;
+      this.resultAnim = null;
+      this.popups = [];
+    }
+
+    updateChargeValues(now) {
+      const elapsed = (now - this.chargeStart) / 1000;
+      // Smooth ping-pong 0 -> 1 -> 0 every ~2.1s
+      const cycle = (elapsed / 1.05) % 2;
+      const raw = cycle <= 1 ? cycle : 2 - cycle;
+      this.currentPower = easeInOutQuad(clamp01(raw));
+      this.currentSway = Math.sin(elapsed * 3.1);
+    }
+
+    ensureLoop() {
+      if (this.rafId) return;
+      const tick = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        if (this.charging) {
+          this.updateChargeValues(now);
+        }
+        if (this.flyAnim && now - this.flyAnim.start >= this.flyAnim.duration) {
+          this.flyAnim = null;
+        }
+        if (this.resultAnim && now - this.resultAnim.start >= this.resultAnim.duration) {
+          this.resultAnim = null;
+        }
+        this.popups = this.popups.filter((p) => now < p.start + p.duration);
+        this.draw(now);
+        if (this.charging || this.flyAnim || this.resultAnim || this.popups.length > 0) {
+          this.rafId = requestAnimationFrame(tick);
+        } else {
+          this.rafId = null;
+        }
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    drawBoard(ctx) {
+      const cx = 84;
+      const cy = 84;
+      const R = DART_BOARD_R;
+
+      // Soft warm drop shadow behind wooden dartboard frame
+      ctx.save();
+      ctx.shadowColor = 'rgba(48, 38, 28, 0.2)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R + 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#5f4d3f';
+      ctx.fill();
+      ctx.restore();
+
+      // Inner warm brass bezel hairline
+      ctx.beginPath();
+      ctx.arc(cx, cy, R + 1.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#d9bc8c';
+      ctx.fill();
+
+      // Concentric Nordic-style scoring rings
+      for (const ring of DART_RINGS) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * ring.r, 0, Math.PI * 2);
+        ctx.fillStyle = ring.fill;
+        ctx.fill();
+      }
+
+      // Subtle classic dartboard radial wires & ring wires
+      ctx.save();
+      ctx.strokeStyle = 'rgba(116, 98, 80, 0.22)';
+      ctx.lineWidth = 0.9;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * R * 0.19, cy + Math.sin(ang) * R * 0.19);
+        ctx.lineTo(cx + Math.cos(ang) * R, cy + Math.sin(ang) * R);
+        ctx.stroke();
+      }
+      for (const ring of DART_RINGS) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * ring.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Crisp inner bullseye highlight dot
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.7, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 248, 236, 0.85)';
+      ctx.fill();
+    }
+
+    // Draw a pinned miniature 3D dart (blue flights = me, coral-pink flights = partner)
+    drawPinnedDart(ctx, tx, ty, mine, wobble = 0, scale = 1, alpha = 1) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(tx, ty);
+      ctx.scale(scale, scale);
+
+      const flightMain = mine ? '#4c80c4' : '#e86d84';
+      const flightLight = mine ? '#7fb0eb' : '#f69eb0';
+      const flightDark = mine ? '#345d96' : '#bd4a62';
+
+      // Tiny cast shadow on the cork board
+      ctx.strokeStyle = 'rgba(46, 36, 28, 0.24)';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(10, 8);
+      ctx.stroke();
+
+      // Dart pin hole dot
+      ctx.fillStyle = '#3a322c';
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Angled dart shaft & flights extending up-right (wobbles right after impact!)
+      const angle = (mine ? -0.78 : -0.64) + wobble;
+      ctx.rotate(angle);
+
+      // Metallic barrel & shaft
+      ctx.strokeStyle = '#6c655e';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(15, 0);
+      ctx.stroke();
+
+      // Highlight on barrel
+      ctx.strokeStyle = '#d9d2c8';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(2, -0.6);
+      ctx.lineTo(11, -0.6);
+      ctx.stroke();
+
+      // Feathered flights (two crisp fins)
+      ctx.fillStyle = flightMain;
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(20, -6.5);
+      ctx.lineTo(24, -4.5);
+      ctx.lineTo(19, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = flightDark;
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(20, 6.5);
+      ctx.lineTo(24, 4.5);
+      ctx.lineTo(19, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright top flight highlight stripe
+      ctx.strokeStyle = flightLight;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(13, -1.2);
+      ctx.lineTo(21, -5.2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    drawChargeOverlay(ctx) {
+      const cx = 84;
+      const cy = 84;
+      const arcR = 64;
+      const startAng = Math.PI * 0.78;
+      const sweep = Math.PI * 1.44; // 260-degree gauge around the board
+
+      // Background track
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(120, 114, 104, 0.22)';
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcR, startAng, startAng + sweep);
+      ctx.stroke();
+
+      // Golden-green sweet spot band (64% -> 76%)
+      ctx.strokeStyle = 'rgba(92, 184, 118, 0.55)';
+      ctx.lineWidth = 6.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcR, startAng + sweep * 0.64, startAng + sweep * 0.76);
+      ctx.stroke();
+
+      // Active power fill
+      const p = this.currentPower;
+      const inSweet = p >= 0.63 && p <= 0.77;
+      const fillCol = inSweet ? '#4db36e' : p > 0.77 ? '#e56862' : '#eba446';
+      ctx.strokeStyle = fillCol;
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcR, startAng, startAng + sweep * Math.max(0.02, p));
+      ctx.stroke();
+
+      // Glowing power knob at current tip
+      const tipAng = startAng + sweep * p;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = fillCol;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(tipAng) * arcR, cy + Math.sin(tipAng) * arcR, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Live aiming reticle on the dartboard
+      const aimX = cx + this.currentSway * 0.36 * DART_BOARD_R;
+      const aimY = cy + (0.70 - p) * 1.38 * DART_BOARD_R;
+      ctx.strokeStyle = inSweet ? 'rgba(77, 179, 110, 0.92)' : 'rgba(60, 54, 48, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(aimX, aimY, inSweet ? 6.5 : 8.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(aimX - 3.5, aimY);
+      ctx.lineTo(aimX + 3.5, aimY);
+      ctx.moveTo(aimX, aimY - 3.5);
+      ctx.lineTo(aimX, aimY + 3.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 168, 168);
+
+      this.drawBoard(ctx);
+
+      // Draw all pinned darts (skip the currently flying dart until impact)
+      const flyingId = this.flyAnim ? this.flyAnim.id : '';
+      for (const d of this.darts) {
+        if (flyingId && d.id === flyingId) continue;
+        const tx = 84 + d.nx * DART_BOARD_R;
+        const ty = 84 + d.ny * DART_BOARD_R;
+        this.drawPinnedDart(ctx, tx, ty, d.mine, 0, 1, 1);
+      }
+
+      // Active flying & sticking dart animation
+      if (this.flyAnim) {
+        const f = this.flyAnim;
+        const t = clamp01((now - f.start) / f.duration);
+        const tx = 84 + f.nx * DART_BOARD_R;
+        const ty = 84 + f.ny * DART_BOARD_R;
+        if (t < 0.48) {
+          // Dart flies from lower-front into target
+          const p = easeOutCubic(t / 0.48);
+          const x = lerpNum(84 + (f.mine ? -28 : 28), tx, p);
+          const y = lerpNum(158, ty, p);
+          const scale = lerpNum(1.75, 1.0, p);
+          this.drawPinnedDart(ctx, x, y, f.mine, 0, scale, Math.min(1, p * 2.4));
+        } else {
+          // Impact ripple + damped wobble!
+          const p = (t - 0.48) / 0.52;
+          const wobble = Math.sin(p * Math.PI * 5) * (1 - p) * 0.24;
+          const ringR = 4 + easeOutCubic(p) * (f.score >= 10 ? 28 : 16);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(tx, ty, ringR, 0, Math.PI * 2);
+          ctx.strokeStyle = f.score >= 10
+            ? `rgba(235, 168, 62, ${((1 - p) * 0.85).toFixed(3)})`
+            : `rgba(255, 250, 236, ${((1 - p) * 0.7).toFixed(3)})`;
+          ctx.lineWidth = f.score >= 10 ? 2.6 : 1.8;
+          ctx.stroke();
+          ctx.restore();
+          this.drawPinnedDart(ctx, tx, ty, f.mine, wobble, 1, 1);
+        }
+      }
+
+      // Live charge gauge & reticle while holding
+      if (this.charging) {
+        this.drawChargeOverlay(ctx);
+      }
+
+      // Floating score popups (+10 红心! / +8)
+      for (const pop of this.popups) {
+        if (now < pop.start) continue;
+        const p = clamp01((now - pop.start) / pop.duration);
+        const py = pop.y - easeOutCubic(p) * 20;
+        const pa = p < 0.15 ? p / 0.15 : p > 0.72 ? (1 - p) / 0.28 : 1;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pa);
+        ctx.font = pop.isBull
+          ? '800 20px -apple-system, "PingFang SC", sans-serif'
+          : '700 18px -apple-system, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = 'rgba(255, 253, 248, 0.96)';
+        ctx.strokeText(pop.text, Math.max(36, Math.min(132, pop.x)), Math.max(24, py));
+        ctx.fillStyle = pop.isBull ? '#d94854' : '#4a433c';
+        ctx.fillText(pop.text, Math.max(36, Math.min(132, pop.x)), Math.max(24, py));
+        ctx.restore();
+      }
+
+      // End-of-round 3v3 total score card
+      if (this.resultAnim) {
+        const r = this.resultAnim;
+        const t = clamp01((now - r.start) / r.duration);
+        const a = t < 0.1 ? t / 0.1 : t > 0.88 ? (1 - t) / 0.12 : 1;
+        const pop = 0.88 + easeOutBack(Math.min(1, t / 0.18)) * 0.12;
+        const tones = {
+          win: [84, 168, 104],
+          lose: [222, 98, 116],
+          tie: [226, 150, 60],
+        };
+        const tone = tones[r.tone] || tones.tie;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, a);
+        ctx.translate(84, 84);
+        ctx.scale(pop, pop);
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 64, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 253, 248, 0.96)';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = `rgba(${tone[0]}, ${tone[1]}, ${tone[2]}, 0.78)`;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '600 18px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillStyle = '#6f6a62';
+        ctx.fillText('3 镖总分', 0, -32);
+
+        ctx.font = '800 34px -apple-system, "SF Pro Rounded", "PingFang SC", sans-serif';
+        ctx.fillStyle = '#2f2c28';
+        ctx.fillText(`${r.myTotal} : ${r.theirTotal}`, 0, 3);
+
+        ctx.font = '700 19px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillStyle = `rgb(${tone[0]}, ${tone[1]}, ${tone[2]})`;
+        ctx.fillText(r.verdict, 0, 36);
+        ctx.restore();
+      }
+    }
+  }
+
+  window.createDartsRenderer = (canvas) => new DartsRenderer(canvas);
 
   // =========================================================================
   // Ambient Warm Aura & Radiating Stardust Particles (replaces anxious red dot)
