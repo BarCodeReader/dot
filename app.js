@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.18.3';
+  const APP_VERSION = '1.18.4';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -2611,6 +2611,7 @@
         kind: 'cast',
         ts: Date.now(),
       });
+      sendMissYou();
       renderWidget();
 
       fishWaitTimer = setTimeout(() => {
@@ -2630,12 +2631,14 @@
 
     if (fishState.phase === 'waiting') {
       flashWhisper('还没咬钩，再等一秒…');
+      sendMissYou();
       return;
     }
 
     if (fishState.phase === 'fight' && fishState.fish) {
       fishState.clicks += 1;
       fishingRenderer?.triggerSplash();
+      sendMissYou();
       // Keep clicking even during struggle — never escapes, reel to 100% to catch!
       const isEldritch = Boolean(fishState.fish.cthulhu);
       const fullGain = isEldritch
@@ -2679,7 +2682,6 @@
             : `钓到 ${'★'.repeat(f.rarity)} ${f.name} (${f.cm}cm)`,
           ts: nowTs,
         });
-        sendMissYou();
         renderWidget();
         return;
       }
