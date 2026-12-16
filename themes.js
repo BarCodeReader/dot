@@ -12,6 +12,7 @@
     { id: 'rps', name: '剪刀石头布' },
     { id: 'darts', name: '丢飞镖' },
     { id: 'weather', name: '天气水晶球' },
+    { id: 'fishing', name: '冰窟垂钓' },
     { id: 'rainbow', name: '彩虹' },
     { id: 'heart', name: '心动充能' },
     { id: 'sunset', name: '400天夕阳' },

@@ -15,8 +15,8 @@ TMP_BUILD="${SCRIPT_DIR}/.build_tmp"
 rm -rf "${APP_BUNDLE}" "${TMP_BUILD}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}" "${WEB_DST_DIR}" "${TMP_BUILD}"
 
-# Embed static web assets + mqtt.min.js + supabase sync + calendar + version.json so Dot.app works standalone
-cp "${WEB_SRC_DIR}/index.html" "${WEB_SRC_DIR}/styles.css" "${WEB_SRC_DIR}/app.js" "${WEB_SRC_DIR}/themes.js" "${WEB_SRC_DIR}/supabase-config.js" "${WEB_SRC_DIR}/supabase-sync.js" "${WEB_SRC_DIR}/calendar.html" "${WEB_SRC_DIR}/calendar.css" "${WEB_SRC_DIR}/calendar.js" "${WEB_SRC_DIR}/mqtt.min.js" "${WEB_SRC_DIR}/version.json" "${WEB_DST_DIR}/"
+# Embed static web assets + mqtt.min.js + supabase sync + calendar + leaderboard + fishing-art + version.json so Dot.app works standalone
+cp "${WEB_SRC_DIR}/index.html" "${WEB_SRC_DIR}/styles.css" "${WEB_SRC_DIR}/app.js" "${WEB_SRC_DIR}/fishing-art.js" "${WEB_SRC_DIR}/themes.js" "${WEB_SRC_DIR}/supabase-config.js" "${WEB_SRC_DIR}/supabase-sync.js" "${WEB_SRC_DIR}/calendar.html" "${WEB_SRC_DIR}/calendar.css" "${WEB_SRC_DIR}/calendar.js" "${WEB_SRC_DIR}/leaderboard.html" "${WEB_SRC_DIR}/leaderboard.css" "${WEB_SRC_DIR}/leaderboard.js" "${WEB_SRC_DIR}/mqtt.min.js" "${WEB_SRC_DIR}/version.json" "${WEB_DST_DIR}/"
 
 echo "Compiling ${APP_NAME}..."
 BIN_ARM64="${TMP_BUILD}/${APP_NAME}_arm64"
@@ -183,9 +183,9 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.16.0</string>
+  <string>1.17.0</string>
   <key>CFBundleVersion</key>
-  <string>37</string>
+  <string>38</string>
   <key>LSMinimumSystemVersion</key>
   <string>12.0</string>
   <key>LSUIElement</key>

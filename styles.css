@@ -676,7 +676,8 @@ body.is-native-widget .lamp-widget[data-theme="dj"] .miss-btn.is-native-hover {
 .lamp-widget[data-theme="rainbow"] .btn-label,
 .lamp-widget[data-theme="heart"] .btn-label,
 .lamp-widget[data-theme="sunset"] .btn-label,
-.lamp-widget[data-theme="weather"] .btn-label {
+.lamp-widget[data-theme="weather"] .btn-label,
+.lamp-widget[data-theme="fishing"] .btn-label {
   padding: 3px 8px;
   border-radius: 999px;
   background: rgba(251, 250, 247, 0.94);
@@ -1152,6 +1153,36 @@ body.is-native-widget .lamp-widget[data-theme="weather"][data-unread="true"] .mi
   filter: blur(0.45px);
 }
 
+/* Ice-Hole Fishing Theme Canvas (冰窟垂钓) */
+.fishing-canvas {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 2;
+}
+
+.lamp-widget[data-theme="fishing"] .fishing-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="fishing"] .core-dot,
+.lamp-widget[data-theme="fishing"] .btn-label {
+  display: none;
+}
+
+.lamp-widget[data-theme="fishing"] .miss-btn,
+.lamp-widget[data-theme="fishing"] .miss-btn:hover,
+.lamp-widget[data-theme="fishing"] .miss-btn:active,
+body.is-native-widget .lamp-widget[data-theme="fishing"] .miss-btn.is-native-hover {
+  background: transparent;
+  border-color: rgba(154, 198, 232, 0.42);
+  box-shadow: 0 4px 16px rgba(72, 128, 174, 0.2), 0 1px 4px rgba(48, 92, 132, 0.12);
+}
+
 /* Label ONLY appears on hover when unread red dot is present */
 .btn-label {
   position: relative;
@@ -1500,7 +1531,8 @@ body.is-native-widget .luck-canvas {
 
 body.is-native-widget .rainbow-canvas,
 body.is-native-widget .sunset-canvas,
-body.is-native-widget .weather-canvas {
+body.is-native-widget .weather-canvas,
+body.is-native-widget .fishing-canvas {
   width: 56px;
   height: 56px;
 }

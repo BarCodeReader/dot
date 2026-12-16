@@ -9,6 +9,7 @@
   <script src="./mqtt.min.js" defer></script>
   <script src="./supabase-config.js" defer></script>
   <script src="./supabase-sync.js" defer></script>
+  <script src="./fishing-art.js" defer></script>
   <script src="./themes.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
@@ -125,6 +126,8 @@
               <canvas class="darts-canvas" id="darts-canvas" aria-hidden="true"></canvas>
               <!-- Crystal Weather Globe theme canvas -->
               <canvas class="weather-canvas" id="weather-canvas" aria-hidden="true"></canvas>
+              <!-- Ice-Hole Fishing theme canvas -->
+              <canvas class="fishing-canvas" id="fishing-canvas" aria-hidden="true"></canvas>
               <!-- Rainbow theme canvas (monochrome/translucent at rest -> vivid solid rainbow on unread) -->
               <canvas class="rainbow-canvas" id="rainbow-canvas" aria-hidden="true"></canvas>
               <!-- Heart charge theme canvas (small light-red heart grows & deepens -> trembles -> bursts -> 1 returns) -->
@@ -195,6 +198,8 @@
         <button id="set-city-btn" class="btn-text" type="button">我的城市</button>
         <span class="sep">·</span>
         <button id="open-calendar-btn" class="btn-text" type="button">想念日历</button>
+        <span class="sep">·</span>
+        <button id="open-arena-btn" class="btn-text" type="button">竞技排行</button>
         <span class="sep">·</span>
         <button id="toggle-theme-btn" class="btn-text" type="button">切换皮肤</button>
         <span class="sep">·</span>

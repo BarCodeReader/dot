@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>✦ 竞技排行 · Dot Arena</title>
+  <link rel="stylesheet" href="./calendar.css" />
+  <link rel="stylesheet" href="./leaderboard.css" />
+  <script src="./mqtt.min.js" defer></script>
+  <script src="./fishing-art.js" defer></script>
+  <script src="./leaderboard.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <!-- Topbar matching calendar.html -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-orb" aria-hidden="true"></div>
+        <div>
+          <h1>竞技排行</h1>
+          <p class="brand-sub" id="arena-sync-status">正在读取战绩…</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <nav class="portal-tabs" aria-label="视图切换">
+          <a id="nav-calendar-link" class="portal-tab" href="./calendar.html">想念日历</a>
+          <span class="portal-tab is-active">竞技排行</span>
+        </nav>
+        <button id="arena-refresh-btn" class="action-btn" type="button">刷新</button>
+      </div>
+    </header>
+
+    <!-- Empty state when URL has no room -->
+    <section id="no-room-view" class="panel empty-room hidden">
+      <div class="brand-orb big" aria-hidden="true"></div>
+      <h2>请从你的 Dot 浮窗打开竞技排行</h2>
+      <p>右键点击桌面上的 Dot 小浮窗 → 选择「打开竞技排行 ↗」，会自动带上你们的专属口令。</p>
+      <a class="primary-link" href="./index.html">返回 Dot 主页</a>
+    </section>
+
+    <main id="arena-dashboard" class="dashboard hidden">
+      <!-- 1. Overview 4 KPI Cards -->
+      <section class="stats-grid" aria-label="竞技总览">
+        <article class="stat-card">
+          <span class="stat-label">累计对局 / 渔获</span>
+          <strong class="stat-value" id="kpi-total">0</strong>
+          <span class="stat-sub" id="kpi-today">今日 0 场</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">双人胜场比拼</span>
+          <strong class="stat-value" id="kpi-wins">0 : 0</strong>
+          <span class="stat-sub" id="kpi-winrate">我胜率 —</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">飞镖最高 3 镖</span>
+          <strong class="stat-value" id="kpi-dart-best">—</strong>
+          <span class="stat-sub" id="kpi-dart-holder">等待开局</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">冰窟图鉴解锁</span>
+          <strong class="stat-value"><span id="kpi-fish-dex">0</span><small> / 20</small></strong>
+          <span class="stat-sub" id="kpi-fish-big">最大鱼获 —</span>
+        </article>
+      </section>
+
+      <!-- 2. Four-Game Head-to-Head Leaderboard Cards -->
+      <section class="panel arena-games-panel" aria-label="分项目战绩">
+        <div class="panel-head">
+          <h2>四项竞技榜单</h2>
+          <div class="game-filter-bar" id="game-filter-bar">
+            <button type="button" class="filter-pill is-active" data-game="all">全部</button>
+            <button type="button" class="filter-pill" data-game="rally">网球对打</button>
+            <button type="button" class="filter-pill" data-game="rps">剪刀石头布</button>
+            <button type="button" class="filter-pill" data-game="darts">丢飞镖</button>
+            <button type="button" class="filter-pill" data-game="fishing">冰窟垂钓</button>
+          </div>
+        </div>
+        <div class="arena-cards-grid" id="arena-cards-grid"></div>
+      </section>
+
+      <!-- 3. Main Split: Monthly Arena Calendar + Selected Day Timeline -->
+      <section class="main-grid">
+        <article class="panel calendar-panel">
+          <div class="panel-head">
+            <div class="month-nav">
+              <button id="prev-month" class="nav-btn" type="button" aria-label="上个月">‹</button>
+              <h2 id="month-title">2026年 12月</h2>
+              <button id="next-month" class="nav-btn" type="button" aria-label="下个月">›</button>
+            </div>
+            <div class="panel-meta">
+              <span class="month-badge" id="month-total-badge">本月 0 场</span>
+              <button id="today-btn" class="text-btn" type="button">今天</button>
+            </div>
+          </div>
+
+          <div class="weekdays">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div class="days-grid" id="days-grid"></div>
+
+          <div class="legend-row">
+            <span class="legend-label">活跃热度</span>
+            <span class="legend-swatch lv-0"></span>
+            <span class="legend-swatch lv-1"></span>
+            <span class="legend-swatch lv-2"></span>
+            <span class="legend-swatch lv-3"></span>
+            <span class="legend-swatch lv-4"></span>
+          </div>
+        </article>
+
+        <article class="panel timeline-panel">
+          <div class="panel-head">
+            <h2 id="day-detail-title">今日战绩</h2>
+            <span class="day-badge" id="day-detail-badge">0 条记录</span>
+          </div>
+          <div class="timeline-list" id="day-timeline"></div>
+        </article>
+      </section>
+
+      <!-- 4. 20-Species Ice-Hole Fish Encyclopedia Wall -->
+      <section class="panel fish-dex-panel" aria-label="冰窟垂钓 20 种图鉴">
+        <div class="panel-head">
+          <h2>冰窟垂钓 · 20 种图鉴墙</h2>
+          <span class="month-badge" id="dex-progress-badge">已解锁 0 / 20</span>
+        </div>
+        <div class="fish-dex-grid" id="fish-dex-grid"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

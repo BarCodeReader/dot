@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.16.0';
+  const APP_VERSION = '1.17.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -81,6 +81,7 @@
     dartsCanvas: document.getElementById('darts-canvas'),
     dartsChips: document.getElementById('darts-chips'),
     weatherCanvas: document.getElementById('weather-canvas'),
+    fishingCanvas: document.getElementById('fishing-canvas'),
     moodPicker: document.getElementById('mood-picker'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
@@ -94,6 +95,7 @@
     pickMoodBtn: document.getElementById('pick-mood-btn'),
     setCityBtn: document.getElementById('set-city-btn'),
     openCalendarBtn: document.getElementById('open-calendar-btn'),
+    openArenaBtn: document.getElementById('open-arena-btn'),
     toggleThemeBtn: document.getElementById('toggle-theme-btn'),
     copyPartnerBtn: document.getElementById('copy-partner-btn'),
     openPartnerBtn: document.getElementById('open-partner-btn'),
@@ -320,6 +322,11 @@
   const weatherRenderer =
     els.weatherCanvas && typeof window.createWeatherRenderer === 'function'
       ? window.createWeatherRenderer(els.weatherCanvas)
+      : null;
+
+  const fishingRenderer =
+    els.fishingCanvas && typeof window.createIceFishingRenderer === 'function'
+      ? window.createIceFishingRenderer(els.fishingCanvas)
       : null;
 
   const rainbowRenderer =
@@ -610,8 +617,8 @@
     if (!themeId || themeId === 'minimal') return;
     if (!getAvailableThemes().some((t) => t.id === themeId)) return;
     if (guestTheme) return; // Non-interruptible: an incoming partner animation is already playing
-    // Rally, RPS & Darts have dedicated channels that auto-switch the receiver into the game on live invites
-    if (themeId === 'rally' || themeId === 'rps' || themeId === 'darts') return;
+    // Rally, RPS, Darts & Fishing have dedicated channels that auto-switch the receiver into the game on live invites
+    if (themeId === 'rally' || themeId === 'rps' || themeId === 'darts' || themeId === 'fishing') return;
 
     if (themeId === state.theme) {
       triggerThemeAnimation(themeId);
@@ -1114,6 +1121,19 @@
       });
     }
 
+    if (fishingRenderer) {
+      fishingRenderer.setState({
+        active: activeTheme === 'fishing',
+        viewState: {
+          phase: fishState.phase,
+          progress: fishState.progress,
+          struggling: fishState.struggling,
+          fish: fishState.fish,
+          clicksLeft: Math.max(0, FISH_MAX_CLICKS - fishState.clicks),
+        },
+      });
+    }
+
     if (rainbowRenderer) {
       rainbowRenderer.setState({
         active: activeTheme === 'rainbow',
@@ -1162,6 +1182,10 @@
       partnerDarts: `${TOPIC_PREFIX}/${room}/darts/${activeRoute.partner}`,
       myWeather: `${TOPIC_PREFIX}/${room}/weather/${activeRoute.role}`,
       partnerWeather: `${TOPIC_PREFIX}/${room}/weather/${activeRoute.partner}`,
+      myFishing: `${TOPIC_PREFIX}/${room}/fishing/${activeRoute.role}`,
+      partnerFishing: `${TOPIC_PREFIX}/${room}/fishing/${activeRoute.partner}`,
+      myArena: `${TOPIC_PREFIX}/${room}/arena/${activeRoute.role}`,
+      partnerArena: `${TOPIC_PREFIX}/${room}/arena/${activeRoute.partner}`,
       myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
       partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
     };
@@ -1471,7 +1495,7 @@
     if (activeTheme !== 'rps') setRpsPicking(false);
     if (activeTheme !== 'darts') setDartsPicking(false);
 
-    if (activeTheme !== 'rally' && activeTheme !== 'rps' && activeTheme !== 'darts' && activeTheme !== 'weather') {
+    if (activeTheme !== 'rally' && activeTheme !== 'rps' && activeTheme !== 'darts' && activeTheme !== 'weather' && activeTheme !== 'fishing') {
       if (rallyLabelShown) {
         rallyLabelShown = false;
         if (activeTheme !== 'sunset') {
@@ -1512,6 +1536,17 @@
         label = `${w.city} · 获取中`;
       } else {
         label = '右键设置城市';
+      }
+    } else if (activeTheme === 'fishing') {
+      if (fishState.phase === 'idle') label = '冰窟垂钓 · 点甩竿';
+      else if (fishState.phase === 'waiting') label = '浮标轻晃…';
+      else if (fishState.phase === 'fight') {
+        const left = Math.max(0, FISH_MAX_CLICKS - fishState.clicks);
+        label = fishState.struggling ? `鱼在拉扯！剩${left}下` : `快连点！剩${left}下`;
+      } else if (fishState.phase === 'caught' && fishState.fish) {
+        label = `${'★'.repeat(fishState.fish.rarity)}${fishState.fish.name}`;
+      } else if (fishState.phase === 'escaped') {
+        label = '滑回冰下了 · 再试';
       }
     }
     els.storyDay.textContent = label;
@@ -1622,6 +1657,18 @@
     };
     saveRallyState();
     publishRally(msg);
+    if (outcome !== 'tie') {
+      recordArenaEvent({
+        id: `rally_${msg.id}`,
+        game: 'rally',
+        winner: outcome === 'win' ? activeRoute.role : activeRoute.partner,
+        summary: `我${RALLY_LABELS[myShot]} vs TA${RALLY_LABELS[theirShot]} (${rallyScoreText(score, gameWinner)})`,
+        aScore: score.a.g,
+        bScore: score.b.g,
+        gameWinner,
+        ts: msg.ts,
+      });
+    }
     rallyRenderer?.play({ type: 'hit', shot: myShot });
     rallyRenderer?.play(rallyResultClip(myShot, theirShot, outcome, score, gameWinner));
     sendMissYou();
@@ -1863,15 +1910,26 @@
     saveRpsState();
 
     if (broadcastResult) {
+      const rpsId = generateMsgId();
+      const nowTs = Date.now();
       publishRps({
-        id: generateMsgId(),
+        id: rpsId,
         from: activeRoute.role,
         kind: 'result',
         move: myMove,
         vs: theirMove,
         outcome,
         score,
-        ts: Date.now(),
+        ts: nowTs,
+      });
+      recordArenaEvent({
+        id: `rps_${rpsId}`,
+        game: 'rps',
+        winner: outcome === 'win' ? activeRoute.role : outcome === 'lose' ? activeRoute.partner : 'tie',
+        summary: `${myMove} vs ${theirMove} (${score.a}:${score.b})`,
+        aScore: score.a,
+        bScore: score.b,
+        ts: nowTs,
       });
       sendMissYou();
     }
@@ -2045,6 +2103,18 @@
     const theirTotal = sumDarts(taD);
     const tone = myTotal > theirTotal ? 'win' : myTotal < theirTotal ? 'lose' : 'tie';
     const verdict = tone === 'win' ? '我赢了！' : tone === 'lose' ? 'TA 赢了' : '平局！';
+
+    const aTot = sumDarts(state.darts.a);
+    const bTot = sumDarts(state.darts.b);
+    recordArenaEvent({
+      id: `darts_${key}`,
+      game: 'darts',
+      winner: aTot > bTot ? 'a' : bTot > aTot ? 'b' : 'tie',
+      aScore: aTot,
+      bScore: bTot,
+      summary: `3镖总分 ${aTot} : ${bTot}`,
+      ts: Date.now(),
+    });
 
     setTimeout(() => {
       if (state.theme === 'darts' && !guestTheme && dartsRenderer) {
@@ -2326,6 +2396,274 @@
     }, 25 * 60 * 1000);
   }
 
+  // ---------------- Unified Arena Log (Rally + RPS + Darts + Fishing) ----------------
+  const MAX_ARENA_EVENTS = 300;
+  let arenaEvents = [];
+
+  function arenaStorageKey(room) {
+    return `jkcp_arena_${room}`;
+  }
+
+  function loadArenaEvents(room) {
+    arenaEvents = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(arenaStorageKey(room)) || '[]');
+      if (Array.isArray(raw)) {
+        arenaEvents = raw.filter((e) => e && e.id && e.game && e.ts).slice(-MAX_ARENA_EVENTS);
+      }
+    } catch {
+      arenaEvents = [];
+    }
+  }
+
+  function saveArenaEvents() {
+    if (!activeRoute) return;
+    try {
+      localStorage.setItem(arenaStorageKey(activeRoute.room), JSON.stringify(arenaEvents.slice(-MAX_ARENA_EVENTS)));
+    } catch {
+      // ignore
+    }
+  }
+
+  function publishMyArenaLog() {
+    if (!activeRoute) return;
+    const payload = JSON.stringify({ from: activeRoute.role, events: arenaEvents.slice(-120) });
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myArena, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'arena', from: activeRoute.role, data: { from: activeRoute.role, events: arenaEvents.slice(-120) } });
+    }
+  }
+
+  function recordArenaEvent(evt) {
+    if (!activeRoute || !evt || !evt.id) return;
+    if (arenaEvents.some((e) => e.id === evt.id)) return;
+    arenaEvents.push({ ...evt, ts: Number(evt.ts || Date.now()) });
+    arenaEvents.sort((a, b) => a.ts - b.ts);
+    arenaEvents = arenaEvents.slice(-MAX_ARENA_EVENTS);
+    saveArenaEvents();
+    publishMyArenaLog();
+  }
+
+  function handleIncomingArenaLog(data) {
+    if (!data || !Array.isArray(data.events)) return;
+    const seen = new Set(arenaEvents.map((e) => e.id));
+    let changed = false;
+    for (const evt of data.events) {
+      if (evt && evt.id && evt.game && evt.ts && !seen.has(evt.id)) {
+        seen.add(evt.id);
+        arenaEvents.push(evt);
+        changed = true;
+      }
+    }
+    if (changed) {
+      arenaEvents.sort((a, b) => a.ts - b.ts);
+      arenaEvents = arenaEvents.slice(-MAX_ARENA_EVENTS);
+      saveArenaEvents();
+    }
+  }
+
+  // ---------------- Ice-Hole Fishing (冰窟垂钓: <=15 clicks, no line snap!) ----------------
+  const FISH_MAX_CLICKS = 15;
+  let fishWaitTimer = null;
+  let fishTickTimer = null;
+  const fishProcessedIds = new Set();
+  const fishState = {
+    phase: 'idle', // idle | waiting | fight | caught | escaped
+    progress: 0,
+    clicks: 0,
+    struggling: false,
+    struggleCountdown: 0,
+    fish: null,
+  };
+
+  function pickRandomFish() {
+    const catalog = Array.isArray(window.DOT_FISH_CATALOG) ? window.DOT_FISH_CATALOG : [];
+    if (!catalog.length) return null;
+    const r = Math.random();
+    const pool = r < 0.34
+      ? catalog.filter((f) => f.rarity === 1)
+      : r < 0.68
+        ? catalog.filter((f) => f.rarity === 2)
+        : r < 0.89
+          ? catalog.filter((f) => f.rarity === 3)
+          : catalog.filter((f) => f.rarity >= 4);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || catalog[0];
+    // Slight natural size variation (+/- 12%)
+    const cm = Math.max(4, Math.round(chosen.cm * (0.88 + Math.random() * 0.24)));
+    return { ...chosen, cm };
+  }
+
+  function publishFishing(msg) {
+    if (!activeRoute) return;
+    const payload = JSON.stringify(msg);
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myFishing, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'fishing', from: activeRoute.role, data: msg });
+    }
+  }
+
+  function stopFishingLoop() {
+    clearTimeout(fishWaitTimer);
+    clearInterval(fishTickTimer);
+    fishWaitTimer = null;
+    fishTickTimer = null;
+  }
+
+  window.dotResetFishing = () => {
+    stopFishingLoop();
+    fishState.phase = 'idle';
+    fishState.progress = 0;
+    fishState.clicks = 0;
+    fishState.struggling = false;
+    fishState.fish = null;
+    flashWhisper('已重开冰窟垂钓');
+    renderWidget();
+  };
+
+  function startFishingFightLoop() {
+    clearInterval(fishTickTimer);
+    fishTickTimer = setInterval(() => {
+      if (fishState.phase !== 'fight' || state.theme !== 'fishing' || !fishState.fish) {
+        clearInterval(fishTickTimer);
+        fishTickTimer = null;
+        return;
+      }
+      const dt = 0.08;
+      // When struggling, green progress bar retreats faster — never snaps, just keep clicking!
+      const baseDecay = 4.2 + fishState.fish.rarity * 1.4;
+      const struggleExtra = fishState.struggling ? 12 + fishState.fish.rarity * 3.2 : 0;
+      fishState.progress = Math.max(3, fishState.progress - (baseDecay + struggleExtra) * dt);
+
+      if (fishState.fish.rarity >= 2) {
+        fishState.struggleCountdown -= dt;
+        if (fishState.struggleCountdown <= 0) {
+          fishState.struggling = !fishState.struggling;
+          fishState.struggleCountdown = fishState.struggling
+            ? 0.85
+            : Math.max(1.0, 2.2 - fishState.fish.rarity * 0.22);
+        }
+      }
+      renderWidget();
+    }, 80);
+  }
+
+  function handleFishingClick() {
+    if (!activeRoute) return;
+    if (fishState.phase === 'idle' || fishState.phase === 'caught' || fishState.phase === 'escaped') {
+      stopFishingLoop();
+      fishState.fish = pickRandomFish();
+      fishState.phase = 'waiting';
+      fishState.progress = 18;
+      fishState.clicks = 0;
+      fishState.struggling = false;
+      fishState.struggleCountdown = 1.1;
+      fishingRenderer?.triggerSplash();
+      flashWhisper('甩竿入冰窟，等咬钩…');
+      publishFishing({
+        id: generateMsgId(),
+        from: activeRoute.role,
+        kind: 'cast',
+        ts: Date.now(),
+      });
+      renderWidget();
+
+      fishWaitTimer = setTimeout(() => {
+        if (fishState.phase !== 'waiting') return;
+        fishState.phase = 'fight';
+        fishingRenderer?.triggerSplash();
+        flashWhisper('咬钩啦！快连点收线！');
+        startFishingFightLoop();
+        renderWidget();
+      }, 1050 + Math.random() * 850);
+      return;
+    }
+
+    if (fishState.phase === 'waiting') {
+      flashWhisper('还没咬钩，再等一秒…');
+      return;
+    }
+
+    if (fishState.phase === 'fight' && fishState.fish) {
+      fishState.clicks += 1;
+      fishingRenderer?.triggerSplash();
+      // Keep clicking even during struggle (slightly less gain while pulling back, never breaks!)
+      const fullGain = 100 / Math.max(4, fishState.fish.clicks - 1.4);
+      const gain = fishState.struggling ? fullGain * 0.72 : fullGain;
+      fishState.progress = Math.min(100, fishState.progress + gain);
+
+      if (fishState.progress >= 100) {
+        stopFishingLoop();
+        fishState.phase = 'caught';
+        fishState.struggling = false;
+        const f = fishState.fish;
+        const catchId = generateMsgId();
+        const nowTs = Date.now();
+        flashWhisper(`钓到 ${f.name} (${f.cm}cm)！`);
+        publishFishing({
+          id: catchId,
+          from: activeRoute.role,
+          kind: 'catch',
+          fish: { id: f.id, name: f.name, rarity: f.rarity, cm: f.cm },
+          clicks: fishState.clicks,
+          ts: nowTs,
+        });
+        recordArenaEvent({
+          id: `fish_${catchId}`,
+          game: 'fishing',
+          winner: activeRoute.role,
+          fishId: f.id,
+          fishName: f.name,
+          fishRarity: f.rarity,
+          fishCm: f.cm,
+          clicks: fishState.clicks,
+          summary: `钓到 ${'★'.repeat(f.rarity)} ${f.name} (${f.cm}cm)`,
+          ts: nowTs,
+        });
+        sendMissYou();
+        renderWidget();
+        return;
+      }
+
+      if (fishState.clicks >= FISH_MAX_CLICKS) {
+        stopFishingLoop();
+        fishState.phase = 'escaped';
+        fishState.struggling = false;
+        flashWhisper('15 下用完，鱼溜回冰下了！');
+      }
+      renderWidget();
+    }
+  }
+
+  function handleFishingMessage(msg) {
+    if (!msg || !activeRoute || msg.from !== activeRoute.partner || !msg.id) return;
+    if (fishProcessedIds.has(msg.id)) return;
+    fishProcessedIds.add(msg.id);
+
+    const ageMs = Math.abs(Date.now() - Number(msg.ts || 0));
+    const isLive = ageMs <= LIVE_PING_WINDOW_MS;
+    const isFreshInvite = ageMs <= GAME_INVITE_SWITCH_WINDOW_MS;
+
+    if (msg.kind === 'cast') {
+      if (isFreshInvite && state.theme !== 'fishing') {
+        autoSwitchToGameTheme('fishing');
+        if (isLive) flashWhisper('TA 邀你冰窟垂钓，点水面甩竿！');
+      } else if (isLive && state.theme === 'fishing') {
+        fishingRenderer?.triggerSplash();
+      }
+    } else if (msg.kind === 'catch' && msg.fish) {
+      if (isFreshInvite && state.theme !== 'fishing') {
+        autoSwitchToGameTheme('fishing');
+      }
+      if (isLive && state.theme === 'fishing') {
+        flashWhisper(`TA 钓到 ${'★'.repeat(msg.fish.rarity || 1)} ${msg.fish.name} ${msg.fish.cm}cm！`, 2800);
+      }
+    }
+  }
+
   function sendMissYou() {
     const now = Date.now();
     const today = todayStr(now);
@@ -2454,6 +2792,10 @@
         handleDartsMessage(msg.data);
       } else if (msg.type === 'weather') {
         handleIncomingWeather(msg.from, msg.data);
+      } else if (msg.type === 'fishing' && msg.from === activeRoute.partner) {
+        handleFishingMessage(msg.data);
+      } else if (msg.type === 'arena') {
+        handleIncomingArenaLog(msg.data);
       } else if (msg.type === 'presence' && msg.from === activeRoute.partner) {
         state.partnerOnline = Boolean(msg.online);
         renderWidget();
@@ -2532,6 +2874,9 @@
         if (state.myWeather.city) {
           publishMyWeather();
         }
+        if (arenaEvents.length > 0) {
+          publishMyArenaLog();
+        }
       });
     });
 
@@ -2568,6 +2913,10 @@
         handleIncomingWeather(activeRoute.partner, data);
       } else if (topic === topics.myWeather) {
         handleIncomingWeather(activeRoute.role, data);
+      } else if (topic === topics.partnerFishing) {
+        handleFishingMessage(data);
+      } else if (topic === topics.partnerArena || topic === topics.myArena) {
+        handleIncomingArenaLog(data);
       } else if (topic === topics.myMood) {
         handleIncomingMood(activeRoute.role, data);
       } else if (topic === topics.partnerPresence) {
@@ -2711,6 +3060,10 @@
       } else {
         flashWhisper('按住圆盘蓄力，松手丢出飞镖！');
       }
+      return;
+    }
+    if (state.theme === 'fishing' && !guestTheme) {
+      handleFishingClick();
       return;
     }
     sendMissYou();
@@ -2864,6 +3217,18 @@
     });
   }
 
+  if (els.openArenaBtn) {
+    els.openArenaBtn.addEventListener('click', () => {
+      if (!activeRoute) return;
+      const base = `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}leaderboard.html`;
+      window.open(
+        `${base}#room=${encodeURIComponent(activeRoute.room)}&role=${encodeURIComponent(activeRoute.role)}`,
+        '_blank',
+        'noopener'
+      );
+    });
+  }
+
   if (els.openCalendarBtn) {
     els.openCalendarBtn.addEventListener('click', () => {
       if (!activeRoute) return;
@@ -2964,6 +3329,7 @@
     loadRallyState(route.room, route.role);
     loadRpsState(route.room, route.role);
     loadDartsState(route.room, route.role);
+    loadArenaEvents(route.room);
     loadLocalWeather(route.room, route.role);
     if (route.demoWeather) {
       const presets = {

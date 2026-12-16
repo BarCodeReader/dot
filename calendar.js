@@ -628,6 +628,10 @@
     els.noRoomView.classList.remove('hidden');
     els.syncStatus.textContent = '未检测到房间口令';
   } else {
+    const arenaLink = document.getElementById('open-arena-link');
+    if (arenaLink) {
+      arenaLink.href = `./leaderboard.html#room=${encodeURIComponent(appState.route.room)}&role=${encodeURIComponent(appState.route.role)}`;
+    }
     els.dashboard.classList.remove('hidden');
     loadHistory(false);
   }

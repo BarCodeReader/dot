@@ -481,6 +481,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("rps", "剪刀石头布"),
         ("darts", "丢飞镖"),
         ("weather", "天气水晶球"),
+        ("fishing", "冰窟垂钓"),
         ("rainbow", "彩虹"),
         ("heart", "心动充能"),
         ("sunset", "400天夕阳"),
@@ -733,6 +734,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         calItem.target = self
         menu.addItem(calItem)
 
+        let arenaItem = NSMenuItem(title: "打开竞技排行 ↗", action: #selector(openArenaLeaderboard), keyEquivalent: "")
+        arenaItem.target = self
+        menu.addItem(arenaItem)
+
         if currentTheme == "rally" {
             let resetRallyItem = NSMenuItem(title: "重开网球对打", action: #selector(resetRallyMenuItem), keyEquivalent: "")
             resetRallyItem.target = self
@@ -750,6 +755,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             let cityItem = NSMenuItem(title: cityTitle, action: #selector(openCityPrompt), keyEquivalent: "")
             cityItem.target = self
             menu.addItem(cityItem)
+        } else if currentTheme == "fishing" {
+            let resetFishItem = NSMenuItem(title: "重开冰窟垂钓", action: #selector(resetFishingMenuItem), keyEquivalent: "")
+            resetFishItem.target = self
+            menu.addItem(resetFishItem)
         }
 
         for act in customActions {
@@ -1373,6 +1382,14 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     }
 
     @objc private func openMemoryCalendar() {
+        openLocalOrRemotePage("calendar.html")
+    }
+
+    @objc private func openArenaLeaderboard() {
+        openLocalOrRemotePage("leaderboard.html")
+    }
+
+    private func openLocalOrRemotePage(_ pageName: String) {
         var fragment = ""
         if let hashIdx = currentURLString.firstIndex(of: "#") {
             fragment = String(currentURLString[currentURLString.index(after: hashIdx)...])
@@ -1381,14 +1398,18 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }
         let baseURL: String
         if let port = localServer?.port, port > 0 {
-            baseURL = "http://127.0.0.1:\(port)/calendar.html"
+            baseURL = "http://127.0.0.1:\(port)/\(pageName)"
         } else {
-            baseURL = "\(Prefs.updateBaseURL)/calendar.html"
+            baseURL = "\(Prefs.updateBaseURL)/\(pageName)"
         }
         let targetStr = fragment.isEmpty ? baseURL : "\(baseURL)#\(fragment)"
         if let url = URL(string: targetStr) {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    @objc private func resetFishingMenuItem() {
+        webView.evaluateJavaScript("window.dotResetFishing?.();", completionHandler: nil)
     }
 
     private func jsStringLiteral(_ str: String) -> String {

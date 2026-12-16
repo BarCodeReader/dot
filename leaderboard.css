@@ -1,0 +1,283 @@
+/* Warm-Glow Arena Leaderboard extensions on top of calendar.css */
+
+.portal-tabs {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.portal-tab {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-decoration: none;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.portal-tab:hover {
+  color: var(--ink);
+}
+
+.portal-tab.is-active {
+  background: #f5ead9;
+  color: #8c5222;
+  font-weight: 600;
+}
+
+/* Filter Pills */
+.game-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-pill {
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.filter-pill:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.filter-pill.is-active {
+  background: #f5ead9;
+  border-color: rgba(232, 162, 92, 0.55);
+  color: #8c5222;
+  font-weight: 600;
+}
+
+/* 4-Game Head-to-Head Cards */
+.arena-games-panel {
+  margin-bottom: 18px;
+}
+
+.arena-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+@media (max-width: 820px) {
+  .arena-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.arena-game-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arena-game-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.arena-game-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.arena-score-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.arena-score-me {
+  color: #c9772c;
+}
+
+.arena-score-ta {
+  color: #d1685e;
+}
+
+.arena-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: #ebe5da;
+  overflow: hidden;
+  display: flex;
+}
+
+.arena-bar-me {
+  background: var(--me-color);
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.arena-bar-ta {
+  background: var(--ta-color);
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.arena-game-foot {
+  font-size: 11px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Match Timeline Items */
+.arena-event-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.arena-event-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.arena-tag {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f5ead9;
+  color: #8c5222;
+}
+
+.arena-tag.is-rally { background: #e8f4e2; color: #3d7a4a; }
+.arena-tag.is-rps { background: #fdebd8; color: #a45b24; }
+.arena-tag.is-darts { background: #fae4e8; color: #a63f54; }
+.arena-tag.is-fishing { background: #e2f1fc; color: #2b6a9a; }
+
+.arena-event-text {
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arena-event-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.arena-winner-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.arena-winner-pill.is-me { background: rgba(238, 164, 95, 0.22); color: #9c591c; }
+.arena-winner-pill.is-ta { background: rgba(233, 135, 120, 0.22); color: #a6433a; }
+.arena-winner-pill.is-tie { background: rgba(127, 123, 116, 0.14); color: var(--ink-soft); }
+
+/* 20-Species Fish Encyclopedia Wall */
+.fish-dex-panel {
+  margin-top: 18px;
+}
+
+.fish-dex-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+@media (max-width: 820px) {
+  .fish-dex-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .fish-dex-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fish-dex-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.fish-dex-card.is-unlocked {
+  background: #fffdf9;
+  border-color: rgba(238, 174, 106, 0.42);
+  box-shadow: 0 4px 12px rgba(238, 174, 106, 0.1);
+}
+
+.fish-dex-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+}
+
+.fish-dex-stars {
+  font-weight: 700;
+  color: #d68c24;
+}
+
+.fish-dex-cm {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.fish-dex-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fish-dex-meta {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}

@@ -1,17 +1,21 @@
 {
-  "version": "1.16.0",
-  "appVersion": "1.16.0",
+  "version": "1.17.0",
+  "appVersion": "1.17.0",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
     "styles.css",
     "app.js",
+    "fishing-art.js",
     "themes.js",
     "supabase-config.js",
     "supabase-sync.js",
     "calendar.html",
     "calendar.css",
-    "calendar.js"
+    "calendar.js",
+    "leaderboard.html",
+    "leaderboard.css",
+    "leaderboard.js"
   ],
-  "notes": "新增原生客户端一键自动升级：点小黄点升级可自动下载 Dot.zip、覆盖并重启，以后再也不用手动发 zip"
+  "notes": "新增「冰窟垂钓」主题（20种精致手绘鱼类、冰窟浮标、无断线纯连点较劲）；新增暖光风格「竞技排行」与比赛日历（统一汇总网球、猜拳、飞镖与20种冰窟图鉴）"
 }
