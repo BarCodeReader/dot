@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.18.1';
+  const APP_VERSION = '1.18.2';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -82,6 +82,7 @@
     dartsChips: document.getElementById('darts-chips'),
     weatherCanvas: document.getElementById('weather-canvas'),
     fishingCanvas: document.getElementById('fishing-canvas'),
+    fishingStars: document.getElementById('fishing-stars'),
     fishingAgainBtn: document.getElementById('fishing-again-btn'),
     moodPicker: document.getElementById('mood-picker'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
@@ -1497,7 +1498,13 @@
     if (activeTheme !== 'rally') setRallyPicking(false);
     if (activeTheme !== 'rps') setRpsPicking(false);
     if (activeTheme !== 'darts') setDartsPicking(false);
-    if (activeTheme !== 'fishing') els.lampWidget.classList.remove('fishing-done');
+    if (activeTheme !== 'fishing') {
+      els.lampWidget.classList.remove('fishing-done');
+      if (els.fishingStars) {
+        els.fishingStars.textContent = '';
+        els.fishingStars.classList.remove('is-cthulhu');
+      }
+    }
 
     if (activeTheme !== 'rally' && activeTheme !== 'rps' && activeTheme !== 'darts' && activeTheme !== 'weather' && activeTheme !== 'fishing') {
       if (rallyLabelShown) {
@@ -1554,11 +1561,21 @@
           label = fishState.struggling ? `鱼在拉扯！剩${left}下` : `快连点！剩${left}下`;
         }
       } else if (fishState.phase === 'caught' && fishState.fish) {
-        label = fishState.fish.cthulhu
-          ? `👁️${fishState.fish.name} ${fishState.fish.cm}cm`
-          : `${'★'.repeat(fishState.fish.rarity)}${fishState.fish.name} ${fishState.fish.cm}cm`;
+        label = fishState.fish.name;
       } else if (fishState.phase === 'escaped') {
         label = fishState.fish?.cthulhu ? '沉回冰渊了' : '滑回冰下了';
+      }
+      if (els.fishingStars) {
+        if (fishState.phase === 'caught' && fishState.fish) {
+          const isEldritch = Boolean(fishState.fish.cthulhu);
+          els.fishingStars.textContent = isEldritch
+            ? '👁️ 深渊'
+            : '★'.repeat(fishState.fish.rarity || 1);
+          els.fishingStars.classList.toggle('is-cthulhu', isEldritch);
+        } else {
+          els.fishingStars.textContent = '';
+          els.fishingStars.classList.remove('is-cthulhu');
+        }
       }
     }
     els.storyDay.textContent = label;

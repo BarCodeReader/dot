@@ -1183,18 +1183,51 @@ body.is-native-widget .lamp-widget[data-theme="fishing"] .miss-btn.is-native-hov
   box-shadow: 0 4px 16px rgba(72, 128, 174, 0.2), 0 1px 4px rgba(48, 92, 132, 0.12);
 }
 
+.fishing-stars {
+  position: absolute;
+  bottom: 6px;
+  left: 8px;
+  right: 12px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  color: #d68c24;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+  transition: opacity 0.16s ease;
+}
+
+.fishing-stars.is-cthulhu {
+  color: #7c52d6;
+  font-size: 9.5px;
+}
+
+.lamp-widget[data-theme="fishing"].fishing-done .fishing-stars:not(:empty) {
+  opacity: 1;
+}
+
+body:not(.is-native-widget) .lamp-widget[data-theme="fishing"].fishing-done:hover .fishing-stars,
+body.is-native-widget .lamp-widget[data-theme="fishing"].fishing-done.is-widget-hover .fishing-stars {
+  opacity: 0;
+}
+
 .fishing-again {
   position: absolute;
   bottom: 5px;
   left: 50%;
-  transform: translateX(-50%) scale(0.8);
+  transform: translateX(-50%) scale(0.86);
   opacity: 0;
   pointer-events: none;
   z-index: 9;
-  transition: opacity 0.22s ease 0.28s, transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) 0.28s;
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.lamp-widget[data-theme="fishing"].fishing-done .fishing-again {
+body:not(.is-native-widget) .lamp-widget[data-theme="fishing"].fishing-done:hover .fishing-again,
+body.is-native-widget .lamp-widget[data-theme="fishing"].fishing-done.is-widget-hover .fishing-again {
   opacity: 1;
   pointer-events: auto;
   transform: translateX(-50%) scale(1);
@@ -1644,4 +1677,11 @@ body.is-native-widget .whisper-text {
   left: 12px;
   right: 16px;
   font-size: 9px;
+}
+
+body.is-native-widget .fishing-stars {
+  bottom: 5px;
+  left: 8px;
+  right: 12px;
+  font-size: 9.5px;
 }
