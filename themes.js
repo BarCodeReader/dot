@@ -11,6 +11,7 @@
     { id: 'rally', name: '网球对打' },
     { id: 'rps', name: '剪刀石头布' },
     { id: 'darts', name: '丢飞镖' },
+    { id: 'weather', name: '天气水晶球' },
     { id: 'rainbow', name: '彩虹' },
     { id: 'heart', name: '心动充能' },
     { id: 'sunset', name: '400天夕阳' },
@@ -2849,6 +2850,486 @@
   }
 
   window.createDartsRenderer = (canvas) => new DartsRenderer(canvas);
+
+  // ============================================================
+  // Crystal Weather Globe (天气水晶球)
+  // Live partner weather snowglobe + romantic click easter eggs:
+  // rain -> warm umbrella, clear -> sunlit petals, cloudy -> sunbeam,
+  // snow -> snowglobe swirl, night -> wishing shooting star!
+  // ============================================================
+
+  function classifyWmoCode(code) {
+    const c = Number(code);
+    if (c === 0 || c === 1) return { kind: 'clear', label: '晴' };
+    if (c === 2) return { kind: 'cloudy', label: '多云' };
+    if (c === 3) return { kind: 'cloudy', label: '阴' };
+    if (c === 45 || c === 48) return { kind: 'fog', label: '轻雾' };
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) {
+      return { kind: 'rain', label: c >= 63 || c === 82 ? '大雨' : '小雨' };
+    }
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) {
+      return { kind: 'snow', label: '飘雪' };
+    }
+    if (c >= 95) return { kind: 'storm', label: '雷雨' };
+    return { kind: 'clear', label: '晴' };
+  }
+  window.dotClassifyWeather = classifyWmoCode;
+
+  class WeatherRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      // 186x186 3x Retina crisp inside 62x62 / 56x56 circular orb
+      this.canvas.width = 186;
+      this.canvas.height = 186;
+      this.active = false;
+      this.weather = { kind: 'clear', isDay: true, temp: null, city: '', label: '晴' };
+      this.magic = null; // { kind, start, duration }
+      this.rafId = null;
+
+      this.stars = [
+        { x: 46, y: 42, r: 1.6, p: 0.4, s: 1.8 },
+        { x: 76, y: 28, r: 1.2, p: 1.7, s: 2.3 },
+        { x: 122, y: 36, r: 1.5, p: 2.8, s: 1.6 },
+        { x: 144, y: 60, r: 1.3, p: 0.9, s: 2.1 },
+        { x: 54, y: 84, r: 1.1, p: 3.6, s: 1.9 },
+        { x: 102, y: 58, r: 1.4, p: 4.5, s: 2.4 },
+        { x: 136, y: 92, r: 1.2, p: 2.0, s: 1.7 },
+      ];
+
+      this.raindrops = Array.from({ length: 18 }, (_, i) => ({
+        x: 24 + ((i * 23) % 146),
+        y: (i * 19) % 160,
+        len: 10 + (i % 4) * 3.5,
+        speed: 115 + (i % 5) * 18,
+      }));
+
+      this.snowflakes = Array.from({ length: 24 }, (_, i) => ({
+        x: 20 + ((i * 29) % 150),
+        y: (i * 23) % 170,
+        r: 1.8 + (i % 3) * 0.9,
+        speed: 20 + (i % 4) * 7,
+        phase: i * 0.7,
+      }));
+
+      this.petals = Array.from({ length: 12 }, (_, i) => ({
+        x: 34 + ((i * 27) % 120),
+        y: 36 + ((i * 19) % 90),
+        ang: i * 0.8,
+        speed: 24 + (i % 4) * 8,
+        pink: i % 2 === 0,
+      }));
+    }
+
+    get isAnimating() {
+      return Boolean(this.magic);
+    }
+
+    setState({ active, weather }) {
+      this.active = Boolean(active);
+      if (weather && typeof weather === 'object') {
+        this.weather = { ...this.weather, ...weather };
+      }
+      if (!this.active) {
+        this.magic = null;
+        this.stopLoop();
+        return;
+      }
+      this.ensureLoop();
+    }
+
+    triggerMagic() {
+      if (!this.active || this.magic) return;
+      const w = this.weather;
+      let kind = 'petals';
+      if (w.kind === 'rain' || w.kind === 'storm') kind = 'umbrella';
+      else if (w.kind === 'snow') kind = 'swirl';
+      else if (!w.isDay) kind = 'meteor';
+      else if (w.kind === 'cloudy' || w.kind === 'fog') kind = 'sunbeam';
+      else kind = 'petals';
+
+      this.magic = {
+        kind,
+        start: performance.now(),
+        duration: kind === 'umbrella' ? 3000 : 2600,
+      };
+      this.ensureLoop();
+    }
+
+    ensureLoop() {
+      if (this.rafId) return;
+      const tick = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        if (this.magic && now - this.magic.start >= this.magic.duration) {
+          this.magic = null;
+        }
+        this.draw(now);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    drawCloudShape(ctx, x, y, scale, fill, alpha = 1) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(-18, 4, 13, 0, Math.PI * 2);
+      ctx.arc(-4, -4, 17, 0, Math.PI * 2);
+      ctx.arc(14, 1, 14, 0, Math.PI * 2);
+      ctx.arc(24, 6, 10, 0, Math.PI * 2);
+      ctx.roundRect(-24, 2, 52, 14, 7);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawUmbrella(ctx, cx, cy, p) {
+      // p: 0..1 umbrella blooms open, shields rain warmly, then gently folds away
+      const enter = easeOutBack(clamp01(p / 0.18));
+      const exit = p > 0.82 ? 1 - easeInOutQuad((p - 0.82) / 0.18) : 1;
+      const s = enter * exit;
+      if (s <= 0.02) return;
+
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, exit * 1.15);
+      ctx.translate(cx, cy);
+      ctx.scale(s, s);
+
+      // Soft warm glow beneath the umbrella
+      const glow = ctx.createRadialGradient(0, 6, 4, 0, 10, 44);
+      glow.addColorStop(0, 'rgba(255, 224, 174, 0.55)');
+      glow.addColorStop(1, 'rgba(255, 200, 160, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 8, 44, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Curved wooden handle
+      ctx.strokeStyle = '#8b6548';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(0, 26);
+      ctx.arc(5.5, 26, 5.5, Math.PI, 0, true);
+      ctx.stroke();
+
+      // Umbrella tip
+      ctx.fillStyle = '#d89b6a';
+      ctx.beginPath();
+      ctx.arc(0, -24, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Coral-peach dome canopy
+      const dome = ctx.createLinearGradient(0, -24, 0, 6);
+      dome.addColorStop(0, '#f89d92');
+      dome.addColorStop(1, '#e66c72');
+      ctx.fillStyle = dome;
+      ctx.beginPath();
+      ctx.arc(0, 4, 34, Math.PI, 0, false);
+      // Soft scalloped bottom edge
+      ctx.quadraticCurveTo(22, -2, 11, 4);
+      ctx.quadraticCurveTo(0, -2, -11, 4);
+      ctx.quadraticCurveTo(-22, -2, -34, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Delicate rib highlight lines
+      ctx.strokeStyle = 'rgba(255, 245, 236, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -23);
+      ctx.quadraticCurveTo(-12, -10, -11, 3);
+      ctx.moveTo(0, -23);
+      ctx.quadraticCurveTo(12, -10, 11, 3);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+
+      const sec = now / 1000;
+      const cx = 93;
+      const cy = 93;
+      const w = this.weather;
+      const isNight = !w.isDay;
+      const magicP = this.magic ? clamp01((now - this.magic.start) / this.magic.duration) : 0;
+      const magicKind = this.magic ? this.magic.kind : '';
+
+      ctx.clearRect(0, 0, 186, 186);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 91, 0, Math.PI * 2);
+      ctx.clip();
+
+      // ---- 1. Sky Gradient ----
+      const sky = ctx.createLinearGradient(0, 0, 0, 186);
+      if (isNight) {
+        sky.addColorStop(0, '#3a4a7a');
+        sky.addColorStop(0.58, '#5f73a8');
+        sky.addColorStop(1, '#9ca8cc');
+      } else if (w.kind === 'rain' || w.kind === 'storm') {
+        sky.addColorStop(0, '#7c93b0');
+        sky.addColorStop(0.6, '#b1c3d8');
+        sky.addColorStop(1, '#dae3ed');
+      } else if (w.kind === 'snow') {
+        sky.addColorStop(0, '#9fc2e3');
+        sky.addColorStop(0.6, '#d6e7f7');
+        sky.addColorStop(1, '#f7fafd');
+      } else if (w.kind === 'cloudy' || w.kind === 'fog') {
+        sky.addColorStop(0, '#adc4de');
+        sky.addColorStop(0.58, '#d9e5f2');
+        sky.addColorStop(1, '#f4f6f9');
+      } else {
+        sky.addColorStop(0, '#7ec2f4');
+        sky.addColorStop(0.58, '#cae7fc');
+        sky.addColorStop(1, '#fff6e4');
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 186, 186);
+
+      // Subtle storm flash
+      if (w.kind === 'storm') {
+        const flashCycle = (sec * 0.45) % 1;
+        if (flashCycle > 0.92) {
+          const fa = Math.sin(((flashCycle - 0.92) / 0.08) * Math.PI) * 0.35;
+          ctx.fillStyle = `rgba(255, 250, 224, ${fa.toFixed(3)})`;
+          ctx.fillRect(0, 0, 186, 186);
+        }
+      }
+
+      // ---- 2. Celestial Body (Sun or Crescent Moon + Stars) ----
+      if (isNight) {
+        // Twinkling stars
+        for (const st of this.stars) {
+          const tw = 0.45 + 0.55 * Math.sin(sec * st.s + st.p);
+          ctx.fillStyle = `rgba(255, 250, 232, ${(tw * 0.9).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Soft glowing crescent moon
+        const mx = 122;
+        const my = 60;
+        const mg = ctx.createRadialGradient(mx, my, 4, mx, my, 40);
+        mg.addColorStop(0, 'rgba(255, 246, 206, 0.52)');
+        mg.addColorStop(1, 'rgba(255, 246, 206, 0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(mx, my, 40, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.fillStyle = '#fff5cc';
+        ctx.beginPath();
+        ctx.arc(mx, my, 17, 0, Math.PI * 2);
+        ctx.fill();
+        // Cut crescent shadow matching night sky
+        ctx.fillStyle = '#4e6194';
+        ctx.beginPath();
+        ctx.arc(mx + 7, my - 4, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (w.kind === 'clear') {
+        const sx = 114;
+        const sy = 64;
+        const bloom = magicKind === 'petals' ? Math.sin(magicP * Math.PI) * 18 : 0;
+        const pulse = Math.sin(sec * 2.0) * 3;
+        const sg = ctx.createRadialGradient(sx, sy, 6, sx, sy, 52 + bloom + pulse);
+        sg.addColorStop(0, 'rgba(255, 250, 222, 0.95)');
+        sg.addColorStop(0.4, 'rgba(255, 222, 146, 0.52)');
+        sg.addColorStop(1, 'rgba(255, 222, 146, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 52 + bloom + pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffe28c';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 20 + bloom * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // ---- 3. Clouds / Mist ----
+      const cloudPart = magicKind === 'sunbeam' ? Math.sin(magicP * Math.PI) * 18 : 0;
+      const cloudCol = isNight
+        ? 'rgba(204, 214, 238, 0.42)'
+        : w.kind === 'rain' || w.kind === 'storm'
+          ? 'rgba(235, 241, 248, 0.85)'
+          : 'rgba(255, 255, 255, 0.92)';
+
+      if (w.kind === 'clear' && !isNight) {
+        const dx1 = ((sec * 5) % 210) - 24;
+        this.drawCloudShape(ctx, dx1, 114, 0.85, cloudCol, 0.82);
+      } else if (w.kind === 'cloudy' || w.kind === 'fog') {
+        const dx1 = 62 + Math.sin(sec * 0.45) * 12 - cloudPart;
+        const dx2 = 122 + Math.cos(sec * 0.38) * 12 + cloudPart;
+        this.drawCloudShape(ctx, dx1, 74, 1.05, cloudCol, 0.92);
+        this.drawCloudShape(ctx, dx2, 102, 0.95, cloudCol, 0.86);
+        if (w.kind === 'fog') {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.fillRect(0, 126, 186, 60);
+        }
+      } else if (w.kind === 'rain' || w.kind === 'storm') {
+        this.drawCloudShape(ctx, 64 + Math.sin(sec * 0.5) * 6, 52, 1.05, cloudCol, 0.9);
+        this.drawCloudShape(ctx, 124 + Math.cos(sec * 0.4) * 6, 58, 0.95, cloudCol, 0.85);
+      }
+
+      // ---- 4. Magic Sunbeam (Cloudy/Fog Easter Egg) ----
+      if (magicKind === 'sunbeam') {
+        const ba = Math.sin(magicP * Math.PI) * 0.65;
+        ctx.save();
+        const beamGrad = ctx.createLinearGradient(54, 18, 126, 178);
+        beamGrad.addColorStop(0, `rgba(255, 244, 198, ${(ba * 0.95).toFixed(3)})`);
+        beamGrad.addColorStop(1, 'rgba(255, 232, 168, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(70, 14);
+        ctx.lineTo(106, 14);
+        ctx.lineTo(154, 184);
+        ctx.lineTo(54, 184);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // ---- 5. Precipitation (Rain + Ripples / Snow + Drift) ----
+      if (w.kind === 'rain' || w.kind === 'storm') {
+        const hasUmbrella = magicKind === 'umbrella' && magicP > 0.08 && magicP < 0.88;
+        ctx.strokeStyle = isNight ? 'rgba(216, 232, 255, 0.68)' : 'rgba(255, 255, 255, 0.78)';
+        ctx.lineWidth = 1.8;
+        ctx.lineCap = 'round';
+        for (const r of this.raindrops) {
+          const ry = (r.y + sec * r.speed) % 132 + 54;
+          const rx = (r.x - sec * r.speed * 0.22 + 372) % 186;
+          // Umbrella shields raindrops directly underneath it!
+          if (hasUmbrella && ry > 112 && Math.abs(rx - cx) < 34) continue;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 3.2, ry + r.len);
+          ctx.stroke();
+        }
+        // Subtle water surface ripples at bottom
+        for (let i = 0; i < 3; i++) {
+          const rp = (sec * 0.75 + i * 0.33) % 1;
+          const rpx = 58 + i * 35;
+          const rpy = 160 + (i % 2) * 8;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${((1 - rp) * 0.5).toFixed(3)})`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(rpx, rpy, 4 + rp * 16, 1.5 + rp * 4, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      if (w.kind === 'snow') {
+        const swirl = magicKind === 'swirl' ? Math.sin(magicP * Math.PI) : 0;
+        // Soft snowy hill at bottom
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.beginPath();
+        ctx.moveTo(0, 186);
+        ctx.quadraticCurveTo(cx, 146, 186, 186);
+        ctx.closePath();
+        ctx.fill();
+
+        for (const f of this.snowflakes) {
+          const speedMul = 1 + swirl * 3.4;
+          const sy = (f.y + sec * f.speed * speedMul) % 186;
+          const sx = (f.x + Math.sin(sec * (1.8 + swirl * 4) + f.phase) * (10 + swirl * 24) + 186) % 186;
+          ctx.fillStyle = swirl > 0.2 && f.phase % 2 > 1
+            ? 'rgba(255, 244, 206, 0.92)'
+            : 'rgba(255, 255, 255, 0.92)';
+          ctx.beginPath();
+          ctx.arc(sx, sy, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // ---- 6. Magic Easter Eggs: Umbrella / Sunlit Petals / Wishing Meteor ----
+      if (magicKind === 'umbrella') {
+        this.drawUmbrella(ctx, cx, 118, magicP);
+      }
+
+      if (magicKind === 'petals') {
+        const pa = magicP < 0.15 ? magicP / 0.15 : magicP > 0.78 ? (1 - magicP) / 0.22 : 1;
+        for (const pt of this.petals) {
+          const px = (pt.x + magicP * pt.speed * 3.2) % 190;
+          const py = pt.y + Math.sin(magicP * 6 + pt.ang) * 14 + magicP * 26;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pa * 0.92);
+          ctx.translate(px, py);
+          ctx.rotate(pt.ang + magicP * 5);
+          ctx.fillStyle = pt.pink ? '#ffb4c2' : '#ffe09c';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 5.2, 2.7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      if (magicKind === 'meteor') {
+        const mp = easeOutCubic(clamp01(magicP / 0.65));
+        const ma = magicP < 0.1 ? magicP / 0.1 : magicP > 0.55 ? clamp01(1 - (magicP - 0.55) / 0.35) : 1;
+        if (ma > 0.01) {
+          const mx = lerpNum(154, 34, mp);
+          const my = lerpNum(34, 128, mp);
+          const tx = lerpNum(154, 72, Math.max(0, mp - 0.18));
+          const ty = lerpNum(34, 98, Math.max(0, mp - 0.18));
+          ctx.save();
+          const tail = ctx.createLinearGradient(mx, my, tx, ty);
+          tail.addColorStop(0, `rgba(255, 250, 224, ${ma.toFixed(3)})`);
+          tail.addColorStop(1, 'rgba(255, 226, 168, 0)');
+          ctx.strokeStyle = tail;
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255, 253, 240, ${ma.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // ---- 7. Crystal Snowglobe Glass Specular Highlight & Rim ----
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 82, -Math.PI * 0.78, -Math.PI * 0.54);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 90, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  window.createWeatherRenderer = (canvas) => new WeatherRenderer(canvas);
 
   // =========================================================================
   // Ambient Warm Aura & Radiating Stardust Particles (replaces anxious red dot)

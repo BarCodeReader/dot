@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.14.0';
+  const APP_VERSION = '1.15.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -80,6 +80,7 @@
     rpsChips: document.getElementById('rps-chips'),
     dartsCanvas: document.getElementById('darts-canvas'),
     dartsChips: document.getElementById('darts-chips'),
+    weatherCanvas: document.getElementById('weather-canvas'),
     moodPicker: document.getElementById('mood-picker'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
@@ -91,6 +92,7 @@
     pipPlaceholder: document.getElementById('pip-placeholder'),
     pipReturnBtn: document.getElementById('pip-return-btn'),
     pickMoodBtn: document.getElementById('pick-mood-btn'),
+    setCityBtn: document.getElementById('set-city-btn'),
     openCalendarBtn: document.getElementById('open-calendar-btn'),
     toggleThemeBtn: document.getElementById('toggle-theme-btn'),
     copyPartnerBtn: document.getElementById('copy-partner-btn'),
@@ -157,8 +159,9 @@
     const demoTheme = (params.get('theme') || '').trim();
     const demoMood = (params.get('demo_mood') || '').trim();
     const demoOnline = params.get('demo_online') === '1';
+    const demoWeather = (params.get('demo_weather') || '').trim().toLowerCase();
     if (room && (role === 'a' || role === 'b')) {
-      return { room, role, partner: role === 'a' ? 'b' : 'a', demoUpdate, demoTheme, demoMood, demoOnline };
+      return { room, role, partner: role === 'a' ? 'b' : 'a', demoUpdate, demoTheme, demoMood, demoOnline, demoWeather };
     }
     return null;
   }
@@ -312,6 +315,11 @@
   const dartsRenderer =
     els.dartsCanvas && typeof window.createDartsRenderer === 'function'
       ? window.createDartsRenderer(els.dartsCanvas)
+      : null;
+
+  const weatherRenderer =
+    els.weatherCanvas && typeof window.createWeatherRenderer === 'function'
+      ? window.createWeatherRenderer(els.weatherCanvas)
       : null;
 
   const rainbowRenderer =
@@ -561,6 +569,9 @@
       case 'sunset':
         sunsetRenderer?.triggerStory();
         break;
+      case 'weather':
+        weatherRenderer?.triggerMagic();
+        break;
       default:
         break;
     }
@@ -587,6 +598,8 @@
         return Boolean(heartRenderer && heartRenderer.isAnimating);
       case 'sunset':
         return Boolean(sunsetRenderer && sunsetRenderer.isPlaying);
+      case 'weather':
+        return Boolean(weatherRenderer && weatherRenderer.isAnimating);
       default:
         return false;
     }
@@ -691,6 +704,7 @@
         moodPresets: MOOD_PRESETS,
         receiveThemeAnim: state.receiveThemeAnim,
         showPartnerMood: state.showPartnerMood,
+        myCity: state.myWeather?.city || '',
       });
     } catch {
       // Running in regular browser
@@ -709,6 +723,8 @@
     rally: defaultRallyState(),
     rps: defaultRpsState(),
     darts: defaultDartsState(),
+    myWeather: defaultWeatherObj(),
+    partnerWeather: defaultWeatherObj(),
     myMood: {
       enabled: false,
       value: '😊',
@@ -1091,6 +1107,13 @@
       });
     }
 
+    if (weatherRenderer) {
+      weatherRenderer.setState({
+        active: activeTheme === 'weather',
+        weather: getDisplayedWeather(),
+      });
+    }
+
     if (rainbowRenderer) {
       rainbowRenderer.setState({
         active: activeTheme === 'rainbow',
@@ -1137,6 +1160,8 @@
       partnerRps: `${TOPIC_PREFIX}/${room}/rps/${activeRoute.partner}`,
       myDarts: `${TOPIC_PREFIX}/${room}/darts/${activeRoute.role}`,
       partnerDarts: `${TOPIC_PREFIX}/${room}/darts/${activeRoute.partner}`,
+      myWeather: `${TOPIC_PREFIX}/${room}/weather/${activeRoute.role}`,
+      partnerWeather: `${TOPIC_PREFIX}/${room}/weather/${activeRoute.partner}`,
       myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
       partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
     };
@@ -1446,7 +1471,7 @@
     if (activeTheme !== 'rps') setRpsPicking(false);
     if (activeTheme !== 'darts') setDartsPicking(false);
 
-    if (activeTheme !== 'rally' && activeTheme !== 'rps' && activeTheme !== 'darts') {
+    if (activeTheme !== 'rally' && activeTheme !== 'rps' && activeTheme !== 'darts' && activeTheme !== 'weather') {
       if (rallyLabelShown) {
         rallyLabelShown = false;
         if (activeTheme !== 'sunset') {
@@ -1478,6 +1503,15 @@
         label = `我${mySum} · 等TA(${taD.length}/3)`;
       } else {
         label = `终局 ${mySum} : ${taSum}`;
+      }
+    } else if (activeTheme === 'weather') {
+      const w = getDisplayedWeather();
+      if (w.city && typeof w.temp === 'number') {
+        label = `${w.city} ${Math.round(w.temp)}° ${w.label}`;
+      } else if (w.city) {
+        label = `${w.city} · 获取中`;
+      } else {
+        label = '右键设置城市';
       }
     }
     els.storyDay.textContent = label;
@@ -2129,6 +2163,169 @@
     }
   }
 
+  // ---------------- Live Weather Globe (Open-Meteo, zero API key) ----------------
+  let weatherRefreshTimer = null;
+
+  function defaultWeatherObj() {
+    return {
+      city: '',
+      lat: null,
+      lon: null,
+      temp: null,
+      code: 0,
+      isDay: true,
+      kind: 'clear',
+      label: '晴',
+      updatedAt: 0,
+    };
+  }
+
+  function weatherStorageKey(room, role) {
+    return `jkcp_weather_${room}_${role}`;
+  }
+
+  function normalizeWeatherObj(raw) {
+    if (!raw || typeof raw !== 'object') return defaultWeatherObj();
+    const code = Number(raw.code || 0);
+    const info = window.dotClassifyWeather ? window.dotClassifyWeather(code) : { kind: 'clear', label: '晴' };
+    const isDay = raw.isDay !== undefined ? Boolean(raw.isDay) : true;
+    return {
+      city: String(raw.city || '').trim(),
+      lat: typeof raw.lat === 'number' ? raw.lat : null,
+      lon: typeof raw.lon === 'number' ? raw.lon : null,
+      temp: typeof raw.temp === 'number' ? raw.temp : null,
+      code,
+      isDay,
+      kind: raw.kind || info.kind,
+      label: raw.label || (!isDay && info.kind === 'clear' ? '晴夜' : info.label),
+      updatedAt: Number(raw.updatedAt || 0),
+    };
+  }
+
+  function getDisplayedWeather() {
+    if (state.partnerWeather && state.partnerWeather.city) {
+      return state.partnerWeather;
+    }
+    if (state.myWeather && state.myWeather.city) {
+      return state.myWeather;
+    }
+    return defaultWeatherObj();
+  }
+
+  function saveLocalWeather() {
+    if (!activeRoute) return;
+    try {
+      localStorage.setItem(weatherStorageKey(activeRoute.room, activeRoute.role), JSON.stringify(state.myWeather));
+    } catch {
+      // ignore
+    }
+  }
+
+  function publishMyWeather() {
+    saveLocalWeather();
+    if (!activeRoute || !state.myWeather.city) return;
+    const payload = JSON.stringify(state.myWeather);
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myWeather, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'weather', from: activeRoute.role, data: state.myWeather });
+    }
+  }
+
+  async function fetchWeatherForCoords(city, lat, lon) {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,weather_code,is_day&timezone=auto`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('天气接口暂时不可用');
+    const json = await resp.json();
+    const cur = json?.current;
+    if (!cur) throw new Error('未返回实时天气');
+    const code = Number(cur.weather_code || 0);
+    const isDay = Number(cur.is_day) === 1;
+    const info = window.dotClassifyWeather ? window.dotClassifyWeather(code) : { kind: 'clear', label: '晴' };
+    state.myWeather = {
+      city,
+      lat,
+      lon,
+      temp: Number(cur.temperature_2m),
+      code,
+      isDay,
+      kind: info.kind,
+      label: !isDay && info.kind === 'clear' ? '晴夜' : info.label,
+      updatedAt: Date.now(),
+    };
+    publishMyWeather();
+    renderWidget();
+    return state.myWeather;
+  }
+
+  window.dotSetMyCity = async (rawCity) => {
+    const q = String(rawCity || '').trim();
+    if (!q) {
+      return { ok: false, error: '请输入城市名（如 上海、北京）' };
+    }
+    try {
+      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=zh&format=json`;
+      const resp = await fetch(geoUrl);
+      if (!resp.ok) return { ok: false, error: '无法连接天气定位服务' };
+      const data = await resp.json();
+      const hit = data?.results?.[0];
+      if (!hit) return { ok: false, error: `没找到城市「${q}」，请换个常见地名` };
+      const cityName = hit.name || q;
+      await fetchWeatherForCoords(cityName, hit.latitude, hit.longitude);
+      flashWhisper(`${cityName} · ${Math.round(state.myWeather.temp)}° ${state.myWeather.label}`);
+      return { ok: true, city: cityName };
+    } catch {
+      return { ok: false, error: '获取天气失败，请检查网络后重试' };
+    }
+  };
+
+  function loadLocalWeather(room, role) {
+    state.myWeather = defaultWeatherObj();
+    state.partnerWeather = defaultWeatherObj();
+    try {
+      const raw = localStorage.getItem(weatherStorageKey(room, role));
+      if (raw) {
+        state.myWeather = normalizeWeatherObj(JSON.parse(raw));
+      }
+    } catch {
+      // ignore
+    }
+    if (!state.myWeather.city && window.__DOT_INITIAL_CITY__) {
+      window.dotSetMyCity(window.__DOT_INITIAL_CITY__);
+    } else if (state.myWeather.city && typeof state.myWeather.lat === 'number' && typeof state.myWeather.lon === 'number') {
+      if (Date.now() - (state.myWeather.updatedAt || 0) > 15 * 60 * 1000) {
+        fetchWeatherForCoords(state.myWeather.city, state.myWeather.lat, state.myWeather.lon).catch(() => {});
+      }
+    }
+  }
+
+  function handleIncomingWeather(fromRole, rawData) {
+    const normalized = normalizeWeatherObj(rawData);
+    if (!normalized.city) return;
+    if (fromRole === activeRoute.partner) {
+      if (normalized.updatedAt >= state.partnerWeather.updatedAt || !state.partnerWeather.city) {
+        state.partnerWeather = normalized;
+        renderWidget();
+      }
+    } else if (fromRole === activeRoute.role) {
+      if (normalized.updatedAt > state.myWeather.updatedAt) {
+        state.myWeather = normalized;
+        saveLocalWeather();
+        renderWidget();
+      }
+    }
+  }
+
+  function startWeatherRefreshTimer() {
+    if (weatherRefreshTimer) clearInterval(weatherRefreshTimer);
+    weatherRefreshTimer = setInterval(() => {
+      if (state.myWeather.city && typeof state.myWeather.lat === 'number' && typeof state.myWeather.lon === 'number') {
+        fetchWeatherForCoords(state.myWeather.city, state.myWeather.lat, state.myWeather.lon).catch(() => {});
+      }
+    }, 25 * 60 * 1000);
+  }
+
   function sendMissYou() {
     const now = Date.now();
     const today = todayStr(now);
@@ -2191,6 +2388,9 @@
     if (sunsetRenderer) {
       sunsetRenderer.triggerStory();
     }
+    if (weatherRenderer) {
+      weatherRenderer.triggerMagic();
+    }
     if (auraRenderer && wasReplying) {
       auraRenderer.triggerBurst();
     }
@@ -2252,6 +2452,8 @@
         handleRpsMessage(msg.data);
       } else if (msg.type === 'darts' && msg.from === activeRoute.partner) {
         handleDartsMessage(msg.data);
+      } else if (msg.type === 'weather') {
+        handleIncomingWeather(msg.from, msg.data);
       } else if (msg.type === 'presence' && msg.from === activeRoute.partner) {
         state.partnerOnline = Boolean(msg.online);
         renderWidget();
@@ -2327,6 +2529,9 @@
         if (state.myMood.updatedAt > 0) {
           publishMyMood();
         }
+        if (state.myWeather.city) {
+          publishMyWeather();
+        }
       });
     });
 
@@ -2359,6 +2564,10 @@
         handleRpsMessage(data);
       } else if (topic === topics.partnerDarts) {
         handleDartsMessage(data);
+      } else if (topic === topics.partnerWeather) {
+        handleIncomingWeather(activeRoute.partner, data);
+      } else if (topic === topics.myWeather) {
+        handleIncomingWeather(activeRoute.role, data);
       } else if (topic === topics.myMood) {
         handleIncomingMood(activeRoute.role, data);
       } else if (topic === topics.partnerPresence) {
@@ -2646,6 +2855,15 @@
     }
   });
 
+  if (els.setCityBtn) {
+    els.setCityBtn.addEventListener('click', async () => {
+      const raw = window.prompt('输入你所在的城市（中英文均可，如：上海、北京、Tokyo）：', state.myWeather.city || '');
+      if (raw === null) return;
+      const res = await window.dotSetMyCity(raw);
+      showToast(res.ok ? `已定位：${res.city}` : res.error);
+    });
+  }
+
   if (els.openCalendarBtn) {
     els.openCalendarBtn.addEventListener('click', () => {
       if (!activeRoute) return;
@@ -2746,6 +2964,20 @@
     loadRallyState(route.room, route.role);
     loadRpsState(route.room, route.role);
     loadDartsState(route.room, route.role);
+    loadLocalWeather(route.room, route.role);
+    if (route.demoWeather) {
+      const presets = {
+        clear: { city: '上海', temp: 22, code: 0, isDay: true, kind: 'clear', label: '晴' },
+        cloudy: { city: '杭州', temp: 16, code: 2, isDay: true, kind: 'cloudy', label: '多云' },
+        rain: { city: '成都', temp: 14, code: 61, isDay: true, kind: 'rain', label: '小雨' },
+        snow: { city: '哈尔滨', temp: -5, code: 73, isDay: true, kind: 'snow', label: '飘雪' },
+        night: { city: '北京', temp: 4, code: 0, isDay: false, kind: 'clear', label: '晴夜' },
+      };
+      if (presets[route.demoWeather]) {
+        state.partnerWeather = { ...presets[route.demoWeather], updatedAt: Date.now() };
+      }
+    }
+    startWeatherRefreshTimer();
     startDayRolloverWatcher();
     window.DotHistorySync?.flushPending(route.room);
     if (state.myState.pings.length > 0) {

@@ -675,7 +675,8 @@ body.is-native-widget .lamp-widget[data-theme="dj"] .miss-btn.is-native-hover {
 .lamp-widget[data-theme="tennis"] .btn-label,
 .lamp-widget[data-theme="rainbow"] .btn-label,
 .lamp-widget[data-theme="heart"] .btn-label,
-.lamp-widget[data-theme="sunset"] .btn-label {
+.lamp-widget[data-theme="sunset"] .btn-label,
+.lamp-widget[data-theme="weather"] .btn-label {
   padding: 3px 8px;
   border-radius: 999px;
   background: rgba(251, 250, 247, 0.94);
@@ -1110,6 +1111,47 @@ body.is-native-widget .lamp-widget[data-theme="sunset"][data-unread="true"] .mis
   filter: blur(0.5px);
 }
 
+/* Crystal Weather Globe Theme Canvas */
+.weather-canvas {
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.24s ease, filter 0.24s ease;
+  z-index: 2;
+}
+
+.lamp-widget[data-theme="weather"] .weather-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="weather"] .core-dot {
+  display: none;
+}
+
+.lamp-widget[data-theme="weather"] .miss-btn,
+.lamp-widget[data-theme="weather"] .miss-btn:hover,
+.lamp-widget[data-theme="weather"] .miss-btn:active,
+body.is-native-widget .lamp-widget[data-theme="weather"] .miss-btn.is-native-hover {
+  background: transparent;
+  border-color: rgba(154, 188, 224, 0.36);
+  box-shadow: 0 4px 16px rgba(96, 134, 178, 0.2), 0 1px 4px rgba(68, 96, 132, 0.12);
+}
+
+.lamp-widget[data-theme="weather"][data-unread="true"] .miss-btn {
+  border-color: rgba(244, 180, 122, 0.56);
+  box-shadow: 0 0 18px var(--warm-glow), 0 0 8px rgba(244, 168, 122, 0.32);
+}
+
+body:not(.is-native-widget) .lamp-widget[data-theme="weather"][data-unread="true"] .miss-btn:hover .weather-canvas,
+body:not(.is-native-widget) .lamp-widget[data-theme="weather"][data-unread="true"] .miss-btn:focus-visible .weather-canvas,
+body.is-native-widget .lamp-widget[data-theme="weather"][data-unread="true"] .miss-btn.is-native-hover .weather-canvas {
+  opacity: 0.48;
+  filter: blur(0.45px);
+}
+
 /* Label ONLY appears on hover when unread red dot is present */
 .btn-label {
   position: relative;
@@ -1457,7 +1499,8 @@ body.is-native-widget .luck-canvas {
 }
 
 body.is-native-widget .rainbow-canvas,
-body.is-native-widget .sunset-canvas {
+body.is-native-widget .sunset-canvas,
+body.is-native-widget .weather-canvas {
   width: 56px;
   height: 56px;
 }

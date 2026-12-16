@@ -10,6 +10,12 @@ enum Prefs {
     static let moodKey = "DotWidgetMyMood"
     static let recvThemeAnimKey = "DotWidgetRecvThemeAnim"
     static let showPartnerMoodKey = "DotWidgetShowPartnerMood"
+    static let cityKey = "DotWidgetMyCity"
+
+    static var savedCity: String {
+        get { UserDefaults.standard.string(forKey: cityKey) ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: cityKey) }
+    }
 
     static var showPartnerMood: Bool {
         get { UserDefaults.standard.object(forKey: showPartnerMoodKey) as? Bool ?? true }
@@ -472,6 +478,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("rally", "网球对打"),
         ("rps", "剪刀石头布"),
         ("darts", "丢飞镖"),
+        ("weather", "天气水晶球"),
         ("rainbow", "彩虹"),
         ("heart", "心动充能"),
         ("sunset", "400天夕阳"),
@@ -484,6 +491,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     private var partnerMoodLabel = ""
     private var receiveThemeAnim = Prefs.receiveThemeAnim
     private var showPartnerMood = Prefs.showPartnerMood
+    private var myCity = Prefs.savedCity
     private var moodPresets: [(emoji: String, name: String)] = [
         ("😊", "开心"),
         ("😠", "生气"),
@@ -734,6 +742,11 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             let resetDartsItem = NSMenuItem(title: "重开丢飞镖", action: #selector(resetDartsMenuItem), keyEquivalent: "")
             resetDartsItem.target = self
             menu.addItem(resetDartsItem)
+        } else if currentTheme == "weather" {
+            let cityTitle = myCity.isEmpty ? "设置我的城市…" : "设置我的城市（\(myCity)）…"
+            let cityItem = NSMenuItem(title: cityTitle, action: #selector(openCityPrompt), keyEquivalent: "")
+            cityItem.target = self
+            menu.addItem(cityItem)
         }
 
         // My Mood submenu
@@ -860,6 +873,9 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         }
         initMoodScript += " window.__DOT_RECV_THEME_ANIM__ = \(receiveThemeAnim ? "true" : "false");"
         initMoodScript += " window.__DOT_SHOW_PARTNER_MOOD__ = \(showPartnerMood ? "true" : "false");"
+        if !myCity.isEmpty {
+            initMoodScript += " window.__DOT_INITIAL_CITY__ = \(jsStringLiteral(myCity));"
+        }
         let injectFlag = WKUserScript(
             source: """
             window.__DOT_NATIVE_WIDGET__ = true;
@@ -953,6 +969,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         if let showMood = body["showPartnerMood"] as? Bool {
             showPartnerMood = showMood
             Prefs.showPartnerMood = showMood
+        }
+        if let city = body["myCity"] as? String, !city.isEmpty {
+            myCity = city
+            Prefs.savedCity = city
         }
         if let recv = body["receiveThemeAnim"] as? Bool {
             receiveThemeAnim = recv
@@ -1269,6 +1289,30 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     @objc private func resetDartsMenuItem() {
         webView.evaluateJavaScript("window.dotResetDarts?.();", completionHandler: nil)
+    }
+
+    @objc private func openCityPrompt() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "设置我的城市"
+        alert.informativeText = "输入你当前所在的城市（中英文均可，如：上海、北京、Tokyo），会自动获取实时天气并同步给 TA。"
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 26))
+        input.placeholderString = "例如：上海"
+        input.stringValue = myCity
+        input.usesSingleLineMode = true
+        alert.accessoryView = input
+        alert.window.initialFirstResponder = input
+
+        if alert.runModal() == .alertFirstButtonReturn {
+            let raw = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !raw.isEmpty else { return }
+            let lit = jsStringLiteral(raw)
+            webView.evaluateJavaScript("window.dotSetMyCity?.(\(lit));", completionHandler: nil)
+        }
     }
 
     @objc private func toggleShowPartnerMood() {
