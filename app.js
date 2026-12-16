@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.18.2';
+  const APP_VERSION = '1.18.3';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -1549,21 +1549,19 @@
         label = '右键设置城市';
       }
     } else if (activeTheme === 'fishing') {
-      const done = fishState.phase === 'caught' || fishState.phase === 'escaped';
+      const done = fishState.phase === 'caught';
       els.lampWidget.classList.toggle('fishing-done', done);
       if (fishState.phase === 'idle') label = '冰窟垂钓 · 点甩竿';
       else if (fishState.phase === 'waiting') label = '浮标轻晃…';
       else if (fishState.phase === 'fight') {
-        const left = Math.max(0, fishMaxClicks(fishState.fish) - fishState.clicks);
+        const pct = Math.min(99, Math.max(0, Math.round(fishState.progress)));
         if (fishState.fish?.cthulhu) {
-          label = fishState.struggling ? `👁️ 深渊拉扯！剩${left}下` : `👁️ 深渊巨怪！剩${left}下`;
+          label = fishState.struggling ? `👁️ 深渊拉扯 · ${pct}%` : `👁️ 深渊巨怪 · ${pct}%`;
         } else {
-          label = fishState.struggling ? `鱼在拉扯！剩${left}下` : `快连点！剩${left}下`;
+          label = fishState.struggling ? `鱼在拉扯 · ${pct}%` : `连点收线 · ${pct}%`;
         }
       } else if (fishState.phase === 'caught' && fishState.fish) {
         label = fishState.fish.name;
-      } else if (fishState.phase === 'escaped') {
-        label = fishState.fish?.cthulhu ? '沉回冰渊了' : '滑回冰下了';
       }
       if (els.fishingStars) {
         if (fishState.phase === 'caught' && fishState.fish) {
@@ -2593,8 +2591,8 @@
 
   function handleFishingClick() {
     if (!activeRoute) return;
-    // Stay on caught/escaped fish screen until user explicitly clicks "再来"!
-    if (fishState.phase === 'caught' || fishState.phase === 'escaped') {
+    // Stay on caught fish screen until user explicitly clicks "再来"!
+    if (fishState.phase === 'caught') {
       return;
     }
     if (fishState.phase === 'idle') {
@@ -2638,9 +2636,8 @@
     if (fishState.phase === 'fight' && fishState.fish) {
       fishState.clicks += 1;
       fishingRenderer?.triggerSplash();
-      // Keep clicking even during struggle (slightly less gain while pulling back, never breaks!)
+      // Keep clicking even during struggle — never escapes, reel to 100% to catch!
       const isEldritch = Boolean(fishState.fish.cthulhu);
-      const maxC = fishMaxClicks(fishState.fish);
       const fullGain = isEldritch
         ? (100 / 24.4)
         : (100 / Math.max(4, fishState.fish.clicks - 1.4));
@@ -2687,16 +2684,6 @@
         return;
       }
 
-      if (fishState.clicks >= maxC) {
-        stopFishingLoop();
-        fishState.phase = 'escaped';
-        fishState.struggling = false;
-        flashWhisper(
-          isEldritch
-            ? `${maxC} 下用完，深渊巨怪沉回冰渊！`
-            : `${maxC} 下用完，鱼溜回冰下了！`
-        );
-      }
       renderWidget();
     }
   }

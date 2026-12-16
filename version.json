@@ -1,6 +1,6 @@
 {
-  "version": "1.18.2",
-  "appVersion": "1.18.2",
+  "version": "1.18.3",
+  "appVersion": "1.18.3",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
@@ -19,5 +19,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "钓起鱼后，上方完整显示鱼名、下方显示星级/深渊徽章；鼠标悬停浮窗时才显示「再来」按钮，否则一直静静展示鱼获"
+  "notes": "取消「滑回冰下」失败机制：冰窟垂钓不再限制点击次数，只要一直连点把进度条拉满 100% 就必定能钓上来"
 }
