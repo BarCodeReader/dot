@@ -1,5 +1,5 @@
 {
-  "version": "1.12.0",
+  "version": "1.12.1",
   "files": [
     "index.html",
     "styles.css",
@@ -11,5 +11,5 @@
     "calendar.css",
     "calendar.js"
   ],
-  "notes": "新增「网球对打」双人互动主题；想念日历改为本地秒开（不依赖 GitHub Pages）；长按或双击右侧灰点可直接切换 6 种心情"
+  "notes": "网球与网球对打主题的网球增加持续轻盈自转（光源固定、球缝顺滑旋转，来球时转速加快）"
 }

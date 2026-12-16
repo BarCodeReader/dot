@@ -1335,10 +1335,9 @@
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x, y);
-    ctx.rotate(rot);
     ctx.scale(scaleX, scaleY);
 
-    // Soft drop shadow
+    // Soft drop shadow (fixed light direction)
     ctx.save();
     ctx.shadowColor = 'rgba(42, 48, 22, 0.18)';
     ctx.shadowBlur = Math.max(3, radius * 0.22);
@@ -1349,7 +1348,7 @@
     ctx.fill();
     ctx.restore();
 
-    // Clipped sphere interior with felt gradient & iconic curved white seams
+    // Clipped sphere interior with fixed sunlit shading & rotating white seams
     ctx.save();
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -1369,7 +1368,9 @@
     ctx.fillStyle = grad;
     ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
 
-    // Classic two opposing curved white seam arcs
+    // Classic two opposing curved white seam arcs (rotate with spin)
+    ctx.save();
+    ctx.rotate(rot);
     const seamLineW = Math.max(1.8, radius * 0.088);
     ctx.strokeStyle = 'rgba(255, 255, 252, 0.94)';
     ctx.lineWidth = seamLineW;
@@ -1382,8 +1383,9 @@
     ctx.beginPath();
     ctx.arc(radius * 0.96, 0, radius * 0.78, Math.PI * 0.56, Math.PI * 1.44);
     ctx.stroke();
+    ctx.restore();
 
-    // Subtle matte highlight
+    // Fixed top-left matte sunlit highlight
     ctx.beginPath();
     ctx.ellipse(-radius * 0.3, -radius * 0.32, radius * 0.24, radius * 0.13, -Math.PI / 4, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
@@ -1515,9 +1517,7 @@
     setState({ active }) {
       this.active = Boolean(active);
       if (this.active) {
-        if (!this.isAnimating) {
-          this.drawIdle();
-        }
+        this.ensureLoop();
       } else {
         this.stopLoop();
       }
@@ -1528,21 +1528,28 @@
       if (!this.active || this.isAnimating) return;
       this.isAnimating = true;
       this.animStart = performance.now();
+      this.ensureLoop();
+    }
 
+    ensureLoop() {
+      if (this.rafId) return;
       const step = (now) => {
         if (!this.active) {
           this.isAnimating = false;
           this.rafId = null;
           return;
         }
-        const t = (now - this.animStart) / this.animDuration;
-        if (t >= 1) {
-          this.isAnimating = false;
-          this.rafId = null;
-          this.drawIdle();
-          return;
+        if (this.isAnimating) {
+          const t = (now - this.animStart) / this.animDuration;
+          if (t >= 1) {
+            this.isAnimating = false;
+            this.drawIdle(now);
+          } else {
+            this.drawFrame(t);
+          }
+        } else {
+          this.drawIdle(now);
         }
-        this.drawFrame(t);
         this.rafId = requestAnimationFrame(step);
       };
       this.rafId = requestAnimationFrame(step);
@@ -1556,11 +1563,12 @@
       this.isAnimating = false;
     }
 
-    drawIdle() {
+    drawIdle(now = performance.now()) {
       const ctx = this.ctx;
       if (!ctx) return;
       ctx.clearRect(0, 0, 168, 168);
-      drawTennisBall(ctx, 84, 84, 52, -0.22, 1, 1, 1);
+      const spin = -0.22 + now * 0.00075;
+      drawTennisBall(ctx, 84, 84, 52, spin, 1, 1, 1);
     }
 
     drawFrame(t) {
@@ -1744,11 +1752,7 @@
         this.clip = null;
         return;
       }
-      if (this.incoming || this.clip) {
-        this.ensureLoop();
-      } else {
-        this.draw(performance.now());
-      }
+      this.ensureLoop();
     }
 
     // clip: { type: 'hit', shot } | { type: 'incoming' } | { type: 'result', lines, tone }
@@ -1776,11 +1780,7 @@
           this.nextClip();
         }
         this.draw(now);
-        if (this.clip || this.incoming) {
-          this.rafId = requestAnimationFrame(tick);
-        } else {
-          this.rafId = null;
-        }
+        this.rafId = requestAnimationFrame(tick);
       };
       this.rafId = requestAnimationFrame(tick);
     }
@@ -1820,9 +1820,9 @@
         ctx.lineWidth = 3;
         ctx.stroke();
         ctx.restore();
-        drawTennisBall(ctx, 84, 86 - bounce, 46, sec * 0.6, 1, 1, 1);
+        drawTennisBall(ctx, 84, 86 - bounce, 46, -0.22 + sec * 1.6, 1, 1, 1);
       } else {
-        drawTennisBall(this.ctx, 84, 84, 50, -0.22, 1, 1, 1);
+        drawTennisBall(this.ctx, 84, 84, 50, -0.22 + now * 0.00075, 1, 1, 1);
       }
     }
 
@@ -1936,7 +1936,7 @@
     drawResult(t, clip, now) {
       const ctx = this.ctx;
       const a = t < 0.1 ? t / 0.1 : t > 0.9 ? (1 - t) / 0.1 : 1;
-      drawTennisBall(ctx, 84, 84, 50, -0.22, 1, 1, 1);
+      drawTennisBall(ctx, 84, 84, 50, -0.22 + now * 0.00075, 1, 1, 1);
 
       const tones = {
         win: [84, 168, 104],
