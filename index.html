@@ -139,6 +139,10 @@
               <!-- Hover-only label when unread -->
               <span class="btn-label" id="btn-label">想你了</span>
             </button>
+            <!-- Ice-Hole Fishing hover-only "Again" button centered on the orb -->
+            <div class="fishing-again" id="fishing-again" aria-label="再来一竿">
+              <button type="button" class="game-reset-pill fishing-again-btn" id="fishing-again-btn" title="回到冰窟继续垂钓">再来</button>
+            </div>
           </div>
 
           <!-- Discreet status whisper: only visible on hover -->
@@ -169,11 +173,8 @@
             <button type="button" class="game-reset-pill" data-darts="reset" title="拔掉飞镖重新开始">重开</button>
           </div>
 
-          <!-- Ice-Hole Fishing stars (shown below caught fish at rest) & hover-only "Again" button -->
+          <!-- Ice-Hole Fishing stars (always shown below caught fish) -->
           <span class="fishing-stars" id="fishing-stars" aria-hidden="true"></span>
-          <div class="fishing-again" id="fishing-again" aria-label="再来一竿">
-            <button type="button" class="game-reset-pill fishing-again-btn" id="fishing-again-btn" title="回到冰窟继续垂钓">再来</button>
-          </div>
 
           <!-- Inline mini mood picker (double-click or long-press gray dot; works even after hot-update only) -->
           <div class="mood-picker" id="mood-picker" aria-label="选择心情">

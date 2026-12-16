@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.18.4';
+  const APP_VERSION = '1.18.5';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -391,7 +391,11 @@
 
   window.dotNativeHover = (insideBtn, insideWidget = insideBtn) => {
     els.missBtn.classList.toggle('is-native-hover', Boolean(insideBtn));
+    els.lampWidget.classList.toggle('is-btn-hover', Boolean(insideBtn));
     els.lampWidget.classList.toggle('is-widget-hover', Boolean(insideWidget));
+    if (!insideBtn && els.lampWidget.classList.contains('fishing-fresh')) {
+      els.lampWidget.classList.remove('fishing-fresh');
+    }
   };
 
   window.dotSuppressNextClick = (ms = 260) => {
@@ -2499,6 +2503,7 @@
   }
   let fishWaitTimer = null;
   let fishTickTimer = null;
+  let fishFreshTimer = null;
   const fishProcessedIds = new Set();
   const fishState = {
     phase: 'idle', // idle | waiting | fight | caught | escaped
@@ -2544,8 +2549,11 @@
   function stopFishingLoop() {
     clearTimeout(fishWaitTimer);
     clearInterval(fishTickTimer);
+    clearTimeout(fishFreshTimer);
     fishWaitTimer = null;
     fishTickTimer = null;
+    fishFreshTimer = null;
+    els.lampWidget.classList.remove('fishing-fresh');
   }
 
   window.dotResetFishing = () => {
@@ -2651,6 +2659,12 @@
         stopFishingLoop();
         fishState.phase = 'caught';
         fishState.struggling = false;
+        // Brief guard so the mouse still on the button from the final click doesn't immediately hide the fish behind "再来"
+        els.lampWidget.classList.add('fishing-fresh');
+        clearTimeout(fishFreshTimer);
+        fishFreshTimer = setTimeout(() => {
+          els.lampWidget.classList.remove('fishing-fresh');
+        }, 900);
         const f = fishState.fish;
         const catchId = generateMsgId();
         const nowTs = Date.now();
