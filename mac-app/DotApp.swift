@@ -237,6 +237,7 @@ final class EmbeddedHTTPServer {
         case "js":   mimeType = "application/javascript; charset=utf-8"
         case "json": mimeType = "application/json; charset=utf-8"
         case "png":  mimeType = "image/png"
+        case "webp": mimeType = "image/webp"
         case "svg":  mimeType = "image/svg+xml"
         default:     mimeType = "application/octet-stream"
         }

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.17.1';
+  const APP_VERSION = '1.18.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -163,8 +163,9 @@
     const demoMood = (params.get('demo_mood') || '').trim();
     const demoOnline = params.get('demo_online') === '1';
     const demoWeather = (params.get('demo_weather') || '').trim().toLowerCase();
+    const demoFish = (params.get('demo_fish') || '').trim();
     if (room && (role === 'a' || role === 'b')) {
-      return { room, role, partner: role === 'a' ? 'b' : 'a', demoUpdate, demoTheme, demoMood, demoOnline, demoWeather };
+      return { room, role, partner: role === 'a' ? 'b' : 'a', demoUpdate, demoTheme, demoMood, demoOnline, demoWeather, demoFish };
     }
     return null;
   }
@@ -1129,8 +1130,9 @@
           phase: fishState.phase,
           progress: fishState.progress,
           struggling: fishState.struggling,
+          cthulhu: Boolean(fishState.fish?.cthulhu),
           fish: fishState.fish,
-          clicksLeft: Math.max(0, FISH_MAX_CLICKS - fishState.clicks),
+          clicksLeft: Math.max(0, fishMaxClicks(fishState.fish) - fishState.clicks),
         },
       });
     }
@@ -1545,12 +1547,18 @@
       if (fishState.phase === 'idle') label = '冰窟垂钓 · 点甩竿';
       else if (fishState.phase === 'waiting') label = '浮标轻晃…';
       else if (fishState.phase === 'fight') {
-        const left = Math.max(0, FISH_MAX_CLICKS - fishState.clicks);
-        label = fishState.struggling ? `鱼在拉扯！剩${left}下` : `快连点！剩${left}下`;
+        const left = Math.max(0, fishMaxClicks(fishState.fish) - fishState.clicks);
+        if (fishState.fish?.cthulhu) {
+          label = fishState.struggling ? `👁️ 深渊拉扯！剩${left}下` : `👁️ 深渊巨怪！剩${left}下`;
+        } else {
+          label = fishState.struggling ? `鱼在拉扯！剩${left}下` : `快连点！剩${left}下`;
+        }
       } else if (fishState.phase === 'caught' && fishState.fish) {
-        label = `${'★'.repeat(fishState.fish.rarity)}${fishState.fish.name} ${fishState.fish.cm}cm`;
+        label = fishState.fish.cthulhu
+          ? `👁️${fishState.fish.name} ${fishState.fish.cm}cm`
+          : `${'★'.repeat(fishState.fish.rarity)}${fishState.fish.name} ${fishState.fish.cm}cm`;
       } else if (fishState.phase === 'escaped') {
-        label = '滑回冰下了';
+        label = fishState.fish?.cthulhu ? '沉回冰渊了' : '滑回冰下了';
       }
     }
     els.storyDay.textContent = label;
@@ -2468,8 +2476,12 @@
     }
   }
 
-  // ---------------- Ice-Hole Fishing (冰窟垂钓: <=15 clicks, no line snap!) ----------------
+  // ---------------- Ice-Hole Fishing (冰窟垂钓: 50海洋生物<=15下 + 10深渊克苏鲁25下, 不断线!) ----------------
   const FISH_MAX_CLICKS = 15;
+  const FISH_CTHULHU_MAX_CLICKS = 28;
+  function fishMaxClicks(fish) {
+    return fish?.cthulhu ? FISH_CTHULHU_MAX_CLICKS : FISH_MAX_CLICKS;
+  }
   let fishWaitTimer = null;
   let fishTickTimer = null;
   const fishProcessedIds = new Set();
@@ -2486,13 +2498,17 @@
     const catalog = Array.isArray(window.DOT_FISH_CATALOG) ? window.DOT_FISH_CATALOG : [];
     if (!catalog.length) return null;
     const r = Math.random();
-    const pool = r < 0.34
+    const pool = r < 0.30
       ? catalog.filter((f) => f.rarity === 1)
-      : r < 0.68
+      : r < 0.58
         ? catalog.filter((f) => f.rarity === 2)
-        : r < 0.89
+        : r < 0.78
           ? catalog.filter((f) => f.rarity === 3)
-          : catalog.filter((f) => f.rarity >= 4);
+          : r < 0.88
+            ? catalog.filter((f) => f.rarity === 4)
+            : r < 0.92
+              ? catalog.filter((f) => f.rarity === 5)
+              : catalog.filter((f) => f.cthulhu);
     const chosen = pool[Math.floor(Math.random() * pool.length)] || catalog[0];
     // Slight natural size variation (+/- 12%)
     const cm = Math.max(4, Math.round(chosen.cm * (0.88 + Math.random() * 0.24)));
@@ -2538,8 +2554,11 @@
       }
       const dt = 0.08;
       // When struggling, green progress bar retreats faster — never snaps, just keep clicking!
-      const baseDecay = 4.2 + fishState.fish.rarity * 1.4;
-      const struggleExtra = fishState.struggling ? 12 + fishState.fish.rarity * 3.2 : 0;
+      const isEldritch = Boolean(fishState.fish.cthulhu);
+      const baseDecay = isEldritch ? 3.2 : (4.2 + fishState.fish.rarity * 1.4);
+      const struggleExtra = fishState.struggling
+        ? (isEldritch ? 7.8 : (12 + fishState.fish.rarity * 3.2))
+        : 0;
       fishState.progress = Math.max(3, fishState.progress - (baseDecay + struggleExtra) * dt);
 
       if (fishState.fish.rarity >= 2) {
@@ -2547,8 +2566,8 @@
         if (fishState.struggleCountdown <= 0) {
           fishState.struggling = !fishState.struggling;
           fishState.struggleCountdown = fishState.struggling
-            ? 0.85
-            : Math.max(1.0, 2.2 - fishState.fish.rarity * 0.22);
+            ? (isEldritch ? 0.95 : 0.85)
+            : Math.max(1.0, 2.2 - Math.min(fishState.fish.rarity, 5) * 0.22);
         }
       }
       renderWidget();
@@ -2565,7 +2584,7 @@
       stopFishingLoop();
       fishState.fish = pickRandomFish();
       fishState.phase = 'waiting';
-      fishState.progress = 18;
+      fishState.progress = fishState.fish?.cthulhu ? 8 : 18;
       fishState.clicks = 0;
       fishState.struggling = false;
       fishState.struggleCountdown = 1.1;
@@ -2583,7 +2602,11 @@
         if (fishState.phase !== 'waiting') return;
         fishState.phase = 'fight';
         fishingRenderer?.triggerSplash();
-        flashWhisper('咬钩啦！快连点收线！');
+        flashWhisper(
+          fishState.fish?.cthulhu
+            ? '👁️ 深渊异动！快连点 25 下拉起！'
+            : '咬钩啦！快连点收线！'
+        );
         startFishingFightLoop();
         renderWidget();
       }, 1050 + Math.random() * 850);
@@ -2599,8 +2622,12 @@
       fishState.clicks += 1;
       fishingRenderer?.triggerSplash();
       // Keep clicking even during struggle (slightly less gain while pulling back, never breaks!)
-      const fullGain = 100 / Math.max(4, fishState.fish.clicks - 1.4);
-      const gain = fishState.struggling ? fullGain * 0.72 : fullGain;
+      const isEldritch = Boolean(fishState.fish.cthulhu);
+      const maxC = fishMaxClicks(fishState.fish);
+      const fullGain = isEldritch
+        ? (100 / 24.4)
+        : (100 / Math.max(4, fishState.fish.clicks - 1.4));
+      const gain = fishState.struggling ? fullGain * (isEldritch ? 0.80 : 0.72) : fullGain;
       fishState.progress = Math.min(100, fishState.progress + gain);
 
       if (fishState.progress >= 100) {
@@ -2610,12 +2637,16 @@
         const f = fishState.fish;
         const catchId = generateMsgId();
         const nowTs = Date.now();
-        flashWhisper(`钓到 ${f.name} (${f.cm}cm)！`);
+        flashWhisper(
+          f.cthulhu
+            ? `👁️ 钓出深渊克苏鲁【${f.name}】(${f.cm}cm)！`
+            : `钓到 ${f.name} (${f.cm}cm)！`
+        );
         publishFishing({
           id: catchId,
           from: activeRoute.role,
           kind: 'catch',
-          fish: { id: f.id, name: f.name, rarity: f.rarity, cm: f.cm },
+          fish: { id: f.id, name: f.name, rarity: f.rarity, cm: f.cm, cthulhu: Boolean(f.cthulhu) },
           clicks: fishState.clicks,
           ts: nowTs,
         });
@@ -2627,8 +2658,11 @@
           fishName: f.name,
           fishRarity: f.rarity,
           fishCm: f.cm,
+          cthulhu: Boolean(f.cthulhu),
           clicks: fishState.clicks,
-          summary: `钓到 ${'★'.repeat(f.rarity)} ${f.name} (${f.cm}cm)`,
+          summary: f.cthulhu
+            ? `钓出深渊克苏鲁【${f.name}】(${f.cm}cm)`
+            : `钓到 ${'★'.repeat(f.rarity)} ${f.name} (${f.cm}cm)`,
           ts: nowTs,
         });
         sendMissYou();
@@ -2636,11 +2670,15 @@
         return;
       }
 
-      if (fishState.clicks >= FISH_MAX_CLICKS) {
+      if (fishState.clicks >= maxC) {
         stopFishingLoop();
         fishState.phase = 'escaped';
         fishState.struggling = false;
-        flashWhisper('15 下用完，鱼溜回冰下了！');
+        flashWhisper(
+          isEldritch
+            ? `${maxC} 下用完，深渊巨怪沉回冰渊！`
+            : `${maxC} 下用完，鱼溜回冰下了！`
+        );
       }
       renderWidget();
     }
@@ -2667,7 +2705,12 @@
         autoSwitchToGameTheme('fishing');
       }
       if (isLive && state.theme === 'fishing') {
-        flashWhisper(`TA 钓到 ${'★'.repeat(msg.fish.rarity || 1)} ${msg.fish.name} ${msg.fish.cm}cm！`, 2800);
+        flashWhisper(
+          msg.fish.cthulhu
+            ? `TA 钓出深渊克苏鲁【${msg.fish.name}】${msg.fish.cm}cm！`
+            : `TA 钓到 ${'★'.repeat(msg.fish.rarity || 1)} ${msg.fish.name} ${msg.fish.cm}cm！`,
+          2800
+        );
       }
     }
   }
@@ -3373,6 +3416,16 @@
     }
     if (route.demoTheme) {
       window.dotSetTheme(route.demoTheme);
+    }
+    if (route.demoFish && Array.isArray(window.DOT_FISH_CATALOG)) {
+      const targetFish = window.DOT_FISH_CATALOG.find((f) => f.id === route.demoFish);
+      if (targetFish) {
+        fishState.fish = { ...targetFish };
+        fishState.phase = 'caught';
+        fishState.progress = 100;
+        fishState.clicks = targetFish.clicks || 10;
+        fishState.struggling = false;
+      }
     }
     if (route.demoUpdate) {
       window.dotSetUpdateAvailable(true, '1.9.1');

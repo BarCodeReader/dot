@@ -355,12 +355,14 @@
     for (const fish of catalog) {
       const rec = bestByFish.get(fish.id);
       const unlocked = Boolean(rec);
+      const isEldritch = Boolean(fish.cthulhu);
       const card = document.createElement('div');
-      card.className = `fish-dex-card${unlocked ? ' is-unlocked' : ''}`;
+      card.className = `fish-dex-card${unlocked ? ' is-unlocked' : ''}${isEldritch ? ' is-cthulhu' : ''}`;
       const catcher = rec ? (rec.winner === me ? '我' : 'TA') : '';
+      const badgeText = isEldritch ? '👁️ 深渊' : '★'.repeat(fish.rarity);
       card.innerHTML = `
         <div class="fish-dex-top">
-          <span class="fish-dex-stars">${'★'.repeat(fish.rarity)}</span>
+          <span class="fish-dex-stars${isEldritch ? ' is-cthulhu' : ''}">${badgeText}</span>
           <span class="fish-dex-cm">${unlocked ? `${rec.fishCm}cm` : '???'}</span>
         </div>
         <canvas width="110" height="76" style="width:86px;height:60px;"></canvas>
@@ -430,6 +432,7 @@
     els.navCalLink.href = `./calendar.html#room=${encodeURIComponent(route.room)}&role=${encodeURIComponent(route.role)}`;
     loadLocal();
     renderAll();
+    window.dotOnFishAtlasReady?.(() => renderFishDex());
     connectSync();
   }
 })();

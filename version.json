@@ -1,12 +1,13 @@
 {
-  "version": "1.17.1",
-  "appVersion": "1.17.0",
+  "version": "1.18.0",
+  "appVersion": "1.18.0",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
     "styles.css",
     "app.js",
     "fishing-art.js",
+    "fish-atlas.webp",
     "themes.js",
     "supabase-config.js",
     "supabase-sync.js",
@@ -17,5 +18,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "冰窟垂钓钓起鱼后停留在鱼获展示界面，底部出现「再来」按钮，点击「再来」才会回到冰窟，连点收线不再误跳过"
+  "notes": "冰窟垂钓全面升级为 60 种博物志水彩插画图鉴（50 种海洋生物 + 10 种神秘深渊克苏鲁巨怪，深渊巨怪需连点 25 下拉起），竞技排行图鉴墙同步扩展至 60 种"
 }

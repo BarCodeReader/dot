@@ -266,6 +266,20 @@
   color: #d68c24;
 }
 
+.fish-dex-stars.is-cthulhu {
+  color: #7c52d6;
+}
+
+.fish-dex-card.is-cthulhu {
+  border-color: rgba(124, 82, 214, 0.28);
+  background: linear-gradient(180deg, rgba(244, 239, 255, 0.72), rgba(235, 244, 250, 0.65));
+}
+
+.fish-dex-card.is-cthulhu.is-unlocked {
+  border-color: rgba(124, 82, 214, 0.55);
+  box-shadow: 0 4px 14px rgba(108, 72, 198, 0.14);
+}
+
 .fish-dex-cm {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
