@@ -112,6 +112,53 @@
     return changed;
   }
 
+  async function fetchLocalServerArena() {
+    if (!route) return;
+    if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') return;
+    try {
+      const resp = await fetch(`./api/arena?room=${encodeURIComponent(route.room)}`, { cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && Array.isArray(data.events)) {
+        if (mergeEvents(data.events)) {
+          renderAll();
+        }
+        els.syncStatus.textContent = `已同步 · 累计 ${allEvents.length} 条战绩`;
+      }
+    } catch {
+      // ignore when running on static hosting
+    }
+  }
+
+  function connectLocalRealtime() {
+    if (!route) return;
+    if (typeof BroadcastChannel === 'function') {
+      try {
+        const bc = new BroadcastChannel(`jkcp_room_${route.room}`);
+        bc.onmessage = (ev) => {
+          const msg = ev.data;
+          if (msg && msg.type === 'arena' && msg.data && Array.isArray(msg.data.events)) {
+            if (mergeEvents(msg.data.events)) {
+              renderAll();
+            }
+          }
+        };
+      } catch {
+        // ignore
+      }
+    }
+    window.addEventListener('storage', (ev) => {
+      if (ev.key === storageKey(route.room)) {
+        loadLocal();
+        renderAll();
+      }
+    });
+    window.addEventListener('focus', () => {
+      loadLocal();
+      fetchLocalServerArena();
+    });
+  }
+
   function connectSync() {
     if (!route || !window.mqtt || typeof window.mqtt.connect !== 'function') {
       els.syncStatus.textContent = `本地记录 ${allEvents.length} 条`;
@@ -420,6 +467,7 @@
 
   els.refreshBtn.addEventListener('click', () => {
     loadLocal();
+    fetchLocalServerArena();
     renderAll();
   });
 
@@ -433,6 +481,8 @@
     loadLocal();
     renderAll();
     window.dotOnFishAtlasReady?.(() => renderFishDex());
+    connectLocalRealtime();
+    fetchLocalServerArena();
     connectSync();
   }
 })();

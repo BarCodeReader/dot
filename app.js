@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.18.5';
+  const APP_VERSION = '1.18.6';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -2435,6 +2435,21 @@
     return `jkcp_arena_${room}`;
   }
 
+  function syncArenaToLocalServer(room, eventsList) {
+    if (!room || !Array.isArray(eventsList) || !eventsList.length) return;
+    if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') return;
+    try {
+      fetch(`./api/arena?room=${encodeURIComponent(room)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events: eventsList.slice(-MAX_ARENA_EVENTS) }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
   function loadArenaEvents(room) {
     arenaEvents = [];
     try {
@@ -2445,15 +2460,30 @@
     } catch {
       arenaEvents = [];
     }
+    if (arenaEvents.length > 0) {
+      syncArenaToLocalServer(room, arenaEvents);
+    }
+    if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
+      fetch(`./api/arena?room=${encodeURIComponent(room)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.events)) {
+            handleIncomingArenaLog(data);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   function saveArenaEvents() {
     if (!activeRoute) return;
+    const trimmed = arenaEvents.slice(-MAX_ARENA_EVENTS);
     try {
-      localStorage.setItem(arenaStorageKey(activeRoute.room), JSON.stringify(arenaEvents.slice(-MAX_ARENA_EVENTS)));
+      localStorage.setItem(arenaStorageKey(activeRoute.room), JSON.stringify(trimmed));
     } catch {
       // ignore
     }
+    syncArenaToLocalServer(activeRoute.room, trimmed);
   }
 
   function publishMyArenaLog() {

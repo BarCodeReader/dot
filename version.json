@@ -1,6 +1,6 @@
 {
-  "version": "1.18.5",
-  "appVersion": "1.18.5",
+  "version": "1.18.6",
+  "appVersion": "1.18.6",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
@@ -19,5 +19,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "钓起鱼后，鱼名固定在上方、星星固定在按钮下方常驻展示；鼠标悬停在圆形按钮上时，「再来」柔和浮现在按钮正中（刚钓起瞬间自动避让 0.9s 不挡鱼）"
+  "notes": "修复竞技榜跨端/跨浏览器同步：在 Dot.app 本地服务新增 /api/arena 持久化接口，并接入 BroadcastChannel 与实时刷新，桌面浮窗钓到的鱼与对战记录即刻同步到浏览器竞技榜"
 }

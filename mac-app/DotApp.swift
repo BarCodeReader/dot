@@ -121,6 +121,7 @@ final class EmbeddedHTTPServer {
     private var listenFD: Int32 = -1
     private(set) var port: UInt16 = 0
     private let queue = DispatchQueue(label: "com.jkcp.dot.http", qos: .userInitiated)
+    private let arenaLock = NSLock()
 
     init(bundleWebURL: URL, overrideWebURL: URL) {
         self.bundleWebURL = bundleWebURL
@@ -197,18 +198,125 @@ final class EmbeddedHTTPServer {
         }
     }
 
+    private func sendHTTPResponse(_ fd: Int32, status: String, mimeType: String, body: Data) {
+        let header = "HTTP/1.1 \(status)\r\nContent-Type: \(mimeType)\r\nContent-Length: \(body.count)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+        var response = Data(header.utf8)
+        response.append(body)
+        response.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.baseAddress else { return }
+            var sent = 0
+            while sent < response.count {
+                let w = Darwin.write(fd, base.advanced(by: sent), response.count - sent)
+                if w <= 0 { break }
+                sent += w
+            }
+        }
+    }
+
+    private func handleArenaAPI(_ fd: Int32, method: String, query: String, body: Data) {
+        var room = ""
+        for pair in query.split(separator: "&") {
+            let kv = pair.split(separator: "=", maxSplits: 1)
+            if kv.count == 2 && kv[0] == "room" {
+                room = String(kv[1]).removingPercentEncoding ?? String(kv[1])
+            }
+        }
+        let safeRoom = String(room.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-" })
+        guard !safeRoom.isEmpty else {
+            sendHTTPResponse(fd, status: "400 Bad Request", mimeType: "application/json; charset=utf-8", body: Data("{\"events\":[]}".utf8))
+            return
+        }
+
+        let dir = overrideWebURL.deletingLastPathComponent()
+        let fileURL = dir.appendingPathComponent("arena_\(safeRoom).json")
+
+        arenaLock.lock()
+        defer { arenaLock.unlock() }
+
+        if method == "POST" {
+            var mergedById: [String: [String: Any]] = [:]
+            if let existingData = try? Data(contentsOf: fileURL),
+               let existingObj = try? JSONSerialization.jsonObject(with: existingData) as? [String: Any],
+               let existingArr = existingObj["events"] as? [[String: Any]] {
+                for item in existingArr {
+                    if let id = item["id"] as? String { mergedById[id] = item }
+                }
+            }
+            if let incomingObj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+               let incomingArr = incomingObj["events"] as? [[String: Any]] {
+                for item in incomingArr {
+                    if let id = item["id"] as? String { mergedById[id] = item }
+                }
+            }
+            var sorted = Array(mergedById.values).sorted {
+                let a = ($0["ts"] as? NSNumber)?.doubleValue ?? 0
+                let b = ($1["ts"] as? NSNumber)?.doubleValue ?? 0
+                return a < b
+            }
+            if sorted.count > 300 { sorted = Array(sorted.suffix(300)) }
+            let outObj: [String: Any] = ["events": sorted]
+            if let outData = try? JSONSerialization.data(withJSONObject: outObj) {
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try? outData.write(to: fileURL, options: .atomic)
+                sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: outData)
+                return
+            }
+            sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: Data("{\"events\":[]}".utf8))
+            return
+        }
+
+        let data = (try? Data(contentsOf: fileURL)) ?? Data("{\"events\":[]}".utf8)
+        sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: data)
+    }
+
     private func handleClient(_ fd: Int32) {
         defer { Darwin.close(fd) }
-        var buf = [UInt8](repeating: 0, count: 4096)
-        let n = Darwin.read(fd, &buf, buf.count)
-        guard n > 0, let reqStr = String(bytes: buf[0..<n], encoding: .utf8) else { return }
+        var rawData = Data()
+        var buf = [UInt8](repeating: 0, count: 8192)
+        var headerEndRange: Range<Data.Index>? = nil
+        var contentLength = 0
+        let sep = Data("\r\n\r\n".utf8)
 
-        let firstLine = reqStr.split(separator: "\r\n", maxSplits: 1).first ?? ""
+        while rawData.count < 262_144 {
+            let n = Darwin.read(fd, &buf, buf.count)
+            if n <= 0 { break }
+            rawData.append(buf, count: n)
+            if headerEndRange == nil, let r = rawData.range(of: sep) {
+                headerEndRange = r
+                if let headerStr = String(data: rawData[..<r.lowerBound], encoding: .utf8) {
+                    for line in headerStr.split(separator: "\r\n") {
+                        if line.lowercased().hasPrefix("content-length:") {
+                            let val = line.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)
+                            contentLength = Int(val) ?? 0
+                        }
+                    }
+                }
+            }
+            if let r = headerEndRange {
+                let bodyLen = rawData.count - r.upperBound
+                if bodyLen >= contentLength { break }
+            }
+        }
+
+        guard let r = headerEndRange,
+              let headerStr = String(data: rawData[..<r.lowerBound], encoding: .utf8) else { return }
+
+        let firstLine = headerStr.split(separator: "\r\n", maxSplits: 1).first ?? ""
         let parts = firstLine.split(separator: " ")
+        let method = parts.count >= 1 ? String(parts[0]).uppercased() : "GET"
         var rawPath = parts.count >= 2 ? String(parts[1]) : "/"
+        var query = ""
         if let qIdx = rawPath.firstIndex(of: "?") {
+            query = String(rawPath[rawPath.index(after: qIdx)...])
             rawPath = String(rawPath[..<qIdx])
         }
+
+        if rawPath == "/api/arena" {
+            let bodyData = rawData.subdata(in: r.upperBound..<rawData.count)
+            handleArenaAPI(fd, method: method, query: query, body: bodyData)
+            return
+        }
+
         if rawPath.isEmpty || rawPath == "/" {
             rawPath = "/index.html"
         }
@@ -225,8 +333,7 @@ final class EmbeddedHTTPServer {
 
         guard FileManager.default.fileExists(atPath: fileURL.path),
               let data = try? Data(contentsOf: fileURL) else {
-            let notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot Found"
-            _ = notFound.withCString { Darwin.write(fd, $0, strlen($0)) }
+            sendHTTPResponse(fd, status: "404 Not Found", mimeType: "text/plain; charset=utf-8", body: Data("Not Found".utf8))
             return
         }
 
@@ -242,18 +349,7 @@ final class EmbeddedHTTPServer {
         default:     mimeType = "application/octet-stream"
         }
 
-        let header = "HTTP/1.1 200 OK\r\nContent-Type: \(mimeType)\r\nContent-Length: \(data.count)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
-        var response = Data(header.utf8)
-        response.append(data)
-        response.withUnsafeBytes { rawBuf in
-            guard let base = rawBuf.baseAddress else { return }
-            var sent = 0
-            while sent < response.count {
-                let w = Darwin.write(fd, base.advanced(by: sent), response.count - sent)
-                if w <= 0 { break }
-                sent += w
-            }
-        }
+        sendHTTPResponse(fd, status: "200 OK", mimeType: mimeType, body: data)
     }
 
     func stop() {
