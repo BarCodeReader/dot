@@ -1,6 +1,6 @@
 {
-  "version": "1.18.6",
-  "appVersion": "1.18.6",
+  "version": "1.18.7",
+  "appVersion": "1.18.7",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
@@ -19,5 +19,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "修复竞技榜跨端/跨浏览器同步：在 Dot.app 本地服务新增 /api/arena 持久化接口，并接入 BroadcastChannel 与实时刷新，桌面浮窗钓到的鱼与对战记录即刻同步到浏览器竞技榜"
+  "notes": "修复「再来」按钮文字换行变竖排的问题，并加粗居中显示按钮下方的鱼获星级（★～★★★★★ / 👁️ 深渊）"
 }

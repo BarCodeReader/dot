@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.18.6';
+  const APP_VERSION = '1.18.7';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -1506,7 +1506,7 @@
       els.lampWidget.classList.remove('fishing-done');
       if (els.fishingStars) {
         els.fishingStars.textContent = '';
-        els.fishingStars.classList.remove('is-cthulhu');
+        els.fishingStars.classList.remove('is-cthulhu', 'is-visible');
       }
     }
 
@@ -1574,9 +1574,10 @@
             ? '👁️ 深渊'
             : '★'.repeat(fishState.fish.rarity || 1);
           els.fishingStars.classList.toggle('is-cthulhu', isEldritch);
+          els.fishingStars.classList.add('is-visible');
         } else {
           els.fishingStars.textContent = '';
-          els.fishingStars.classList.remove('is-cthulhu');
+          els.fishingStars.classList.remove('is-cthulhu', 'is-visible');
         }
       }
     }
