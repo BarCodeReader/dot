@@ -119,6 +119,8 @@
               <canvas class="tennis-canvas" id="tennis-canvas" aria-hidden="true"></canvas>
               <!-- Tennis rally theme canvas (two-player flat / slice / topspin duel with score) -->
               <canvas class="rally-canvas" id="rally-canvas" aria-hidden="true"></canvas>
+              <!-- Rock-Paper-Scissors theme canvas -->
+              <canvas class="rps-canvas" id="rps-canvas" aria-hidden="true"></canvas>
               <!-- Rainbow theme canvas (monochrome/translucent at rest -> vivid solid rainbow on unread) -->
               <canvas class="rainbow-canvas" id="rainbow-canvas" aria-hidden="true"></canvas>
               <!-- Heart charge theme canvas (small light-red heart grows & deepens -> trembles -> bursts -> 1 returns) -->
@@ -137,9 +139,22 @@
 
           <!-- Tennis rally shot picker (flat beats slice, slice beats topspin, topspin beats flat) -->
           <div class="rally-chips" id="rally-chips" aria-label="选择击球">
-            <button type="button" class="rally-chip" data-shot="flat" title="平击（赢削球）">平</button>
-            <button type="button" class="rally-chip" data-shot="slice" title="削球（赢上旋）">削</button>
-            <button type="button" class="rally-chip" data-shot="topspin" title="上旋（赢平击）">旋</button>
+            <div class="game-chip-row">
+              <button type="button" class="rally-chip" data-shot="flat" title="平击（赢削球）">平</button>
+              <button type="button" class="rally-chip" data-shot="slice" title="削球（赢上旋）">削</button>
+              <button type="button" class="rally-chip" data-shot="topspin" title="上旋（赢平击）">旋</button>
+            </div>
+            <button type="button" class="game-reset-pill" data-shot="reset" title="重开网球对打">重开</button>
+          </div>
+
+          <!-- Rock-Paper-Scissors move picker -->
+          <div class="rps-chips" id="rps-chips" aria-label="剪刀石头布出拳">
+            <div class="game-chip-row">
+              <button type="button" class="rps-chip" data-rps="rock" title="石头（赢剪刀）">✊</button>
+              <button type="button" class="rps-chip" data-rps="scissors" title="剪刀（赢布）">✌️</button>
+              <button type="button" class="rps-chip" data-rps="paper" title="布（赢石头）">🖐️</button>
+            </div>
+            <button type="button" class="game-reset-pill" data-rps="reset" title="重开剪刀石头布">重开</button>
           </div>
 
           <!-- Inline mini mood picker (double-click or long-press gray dot; works even after hot-update only) -->

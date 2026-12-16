@@ -461,6 +461,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("dj", "DJ 打碟"),
         ("tennis", "网球"),
         ("rally", "网球对打"),
+        ("rps", "剪刀石头布"),
         ("rainbow", "彩虹"),
         ("heart", "心动充能"),
         ("sunset", "400天夕阳"),
@@ -710,6 +711,16 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         let calItem = NSMenuItem(title: "打开想念日历 ↗", action: #selector(openMemoryCalendar), keyEquivalent: "")
         calItem.target = self
         menu.addItem(calItem)
+
+        if currentTheme == "rally" {
+            let resetRallyItem = NSMenuItem(title: "重开网球对打", action: #selector(resetRallyMenuItem), keyEquivalent: "")
+            resetRallyItem.target = self
+            menu.addItem(resetRallyItem)
+        } else if currentTheme == "rps" {
+            let resetRpsItem = NSMenuItem(title: "重开剪刀石头布", action: #selector(resetRpsMenuItem), keyEquivalent: "")
+            resetRpsItem.target = self
+            menu.addItem(resetRpsItem)
+        }
 
         // My Mood submenu
         let moodTitle = (myMoodEnabled && !myMoodValue.isEmpty) ? "我的心情（\(myMoodValue)）" : "我的心情（已关闭）"
@@ -1230,6 +1241,14 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
                 }
             }
         }
+    }
+
+    @objc private func resetRallyMenuItem() {
+        webView.evaluateJavaScript("window.dotResetRally?.();", completionHandler: nil)
+    }
+
+    @objc private func resetRpsMenuItem() {
+        webView.evaluateJavaScript("window.dotResetRps?.();", completionHandler: nil)
     }
 
     @objc private func toggleShowPartnerMood() {

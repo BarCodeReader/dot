@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.12.4';
+  const APP_VERSION = '1.13.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -76,6 +76,8 @@
     tennisCanvas: document.getElementById('tennis-canvas'),
     rallyCanvas: document.getElementById('rally-canvas'),
     rallyChips: document.getElementById('rally-chips'),
+    rpsCanvas: document.getElementById('rps-canvas'),
+    rpsChips: document.getElementById('rps-chips'),
     moodPicker: document.getElementById('mood-picker'),
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
@@ -298,6 +300,11 @@
   const rallyRenderer =
     els.rallyCanvas && typeof window.createRallyRenderer === 'function'
       ? window.createRallyRenderer(els.rallyCanvas)
+      : null;
+
+  const rpsRenderer =
+    els.rpsCanvas && typeof window.createRpsRenderer === 'function'
+      ? window.createRpsRenderer(els.rpsCanvas)
       : null;
 
   const rainbowRenderer =
@@ -530,6 +537,9 @@
         // Guest preview only (partner is not on the rally theme): show a ball flying in
         rallyRenderer?.play({ type: 'incoming' });
         break;
+      case 'rps':
+        rpsRenderer?.play({ type: 'incoming' });
+        break;
       case 'rainbow':
         rainbowRenderer?.triggerBloom();
         break;
@@ -562,6 +572,8 @@
         return Boolean(tennisRenderer && tennisRenderer.isAnimating);
       case 'rally':
         return Boolean(rallyRenderer && rallyRenderer.isAnimating);
+      case 'rps':
+        return Boolean(rpsRenderer && rpsRenderer.isAnimating);
       case 'rainbow':
         return Boolean(rainbowRenderer && rainbowRenderer.flashUntil > now);
       case 'heart':
@@ -578,8 +590,9 @@
     if (!themeId || themeId === 'minimal') return;
     if (!getAvailableThemes().some((t) => t.id === themeId)) return;
     if (guestTheme) return; // Non-interruptible: an incoming partner animation is already playing
-    // Both on the rally theme: the dedicated rally channel drives the real duel animation
+    // Both on the rally or rps theme: dedicated game channel drives the real duel animation
     if (themeId === 'rally' && state.theme === 'rally') return;
+    if (themeId === 'rps' && state.theme === 'rps') return;
 
     if (themeId === state.theme) {
       triggerThemeAnimation(themeId);
@@ -623,13 +636,24 @@
   };
 
   function isAwaitingRallyDisplay(activeTheme = guestTheme || state.theme) {
-    return (
+    if (
       activeTheme === 'rally' &&
       Boolean(state.rally) &&
       !state.rally.pending &&
       !state.rally.mustShoot &&
       isAwaitingPartner()
-    );
+    ) {
+      return true;
+    }
+    if (
+      activeTheme === 'rps' &&
+      Boolean(state.rps) &&
+      !state.rps.pending &&
+      isAwaitingRps()
+    ) {
+      return true;
+    }
+    return false;
   }
 
   function notifyNativeHost() {
@@ -668,6 +692,7 @@
     transportLabel: '连接中',
     partnerOnline: false,
     rally: defaultRallyState(),
+    rps: defaultRpsState(),
     myMood: {
       enabled: false,
       value: '😊',
@@ -1035,6 +1060,14 @@
       });
     }
 
+    if (rpsRenderer) {
+      rpsRenderer.setState({
+        active: activeTheme === 'rps',
+        incoming: Boolean(state.rps && state.rps.pending),
+        myMove: state.rps && isAwaitingRps() ? state.rps.myMove : '',
+      });
+    }
+
     if (rainbowRenderer) {
       rainbowRenderer.setState({
         active: activeTheme === 'rainbow',
@@ -1061,7 +1094,7 @@
     els.topStat.textContent = buildTopStats();
     els.whisperText.textContent = whisperOverride || buildFooterStats();
     updateTabIndicator(showUnread, state.connected && state.partnerOnline);
-    renderRallyUI(activeTheme);
+    renderGameUI(activeTheme);
     notifyNativeHost();
   }
 
@@ -1077,6 +1110,8 @@
       partnerMood: `${TOPIC_PREFIX}/${room}/mood/${activeRoute.partner}`,
       myRally: `${TOPIC_PREFIX}/${room}/rally/${activeRoute.role}`,
       partnerRally: `${TOPIC_PREFIX}/${room}/rally/${activeRoute.partner}`,
+      myRps: `${TOPIC_PREFIX}/${room}/rps/${activeRoute.role}`,
+      partnerRps: `${TOPIC_PREFIX}/${room}/rps/${activeRoute.partner}`,
       myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
       partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
     };
@@ -1370,14 +1405,22 @@
     };
   }
 
-  function setRallyPicking(on) {
+  function setRallyPicking(on, resetOnly = false) {
     els.lampWidget.classList.toggle('rally-picking', Boolean(on));
+    els.lampWidget.classList.toggle('rally-reset-only', Boolean(on && resetOnly));
   }
 
-  function renderRallyUI(activeTheme) {
+  function setRpsPicking(on, resetOnly = false) {
+    els.lampWidget.classList.toggle('rps-picking', Boolean(on));
+    els.lampWidget.classList.toggle('rps-reset-only', Boolean(on && resetOnly));
+  }
+
+  function renderGameUI(activeTheme) {
     if (!els.storyDay) return;
-    if (activeTheme !== 'rally') {
-      setRallyPicking(false);
+    if (activeTheme !== 'rally') setRallyPicking(false);
+    if (activeTheme !== 'rps') setRpsPicking(false);
+
+    if (activeTheme !== 'rally' && activeTheme !== 'rps') {
       if (rallyLabelShown) {
         rallyLabelShown = false;
         if (activeTheme !== 'sunset') {
@@ -1387,10 +1430,16 @@
       }
       return;
     }
+
     let label = '';
-    if (state.rally.pending) label = 'TA 来球！选回击';
-    else if (state.rally.mustShoot) label = '相持 · 继续击球';
-    else if (isAwaitingPartner()) label = '等 TA 回球…';
+    if (activeTheme === 'rally') {
+      if (state.rally.pending) label = 'TA 来球！选回击';
+      else if (state.rally.mustShoot) label = '相持 · 继续击球';
+      else if (isAwaitingPartner()) label = '等 TA 回球…';
+    } else if (activeTheme === 'rps') {
+      if (state.rps.pending) label = 'TA 已出拳！选你的';
+      else if (isAwaitingRps()) label = '等 TA 出拳…';
+    }
     els.storyDay.textContent = label;
     els.lampWidget.classList.toggle('show-story-day', Boolean(label));
     rallyLabelShown = true;
@@ -1407,6 +1456,26 @@
     }
   }
 
+  window.dotResetRally = () => {
+    clearTimeout(rallyAutoPickTimer);
+    setRallyPicking(false);
+    const keepProcessed = state.rally ? state.rally.processed.slice(-20) : [];
+    state.rally = defaultRallyState();
+    state.rally.processed = keepProcessed;
+    rallyRenderer?.clearQueue?.();
+    saveRallyState();
+    if (activeRoute) {
+      publishRally({
+        id: generateMsgId(),
+        from: activeRoute.role,
+        kind: 'reset',
+        ts: Date.now(),
+      });
+    }
+    flashWhisper('已重开网球对打');
+    renderWidget();
+  };
+
   function handleRallyBallClick() {
     if (els.lampWidget.classList.contains('rally-picking')) {
       setRallyPicking(false);
@@ -1414,10 +1483,11 @@
     }
     if (rallyRenderer && rallyRenderer.isAnimating) return;
     if (!state.rally.pending && !state.rally.mustShoot && isAwaitingPartner()) {
-      flashWhisper('球在 TA 那边，等 TA 回球');
+      setRallyPicking(true, true);
+      flashWhisper('等 TA 回球（可点重开）');
       return;
     }
-    setRallyPicking(true);
+    setRallyPicking(true, false);
   }
 
   function chooseRallyShot(shot) {
@@ -1504,7 +1574,17 @@
     const isLive = Math.abs(Date.now() - Number(msg.ts || 0)) <= LIVE_PING_WINDOW_MS;
     const canAnimate = isLive && state.theme === 'rally' && !guestTheme && rallyRenderer;
 
-    if (msg.kind === 'shot' && RALLY_BEATS[msg.shot]) {
+    if (msg.kind === 'reset') {
+      clearTimeout(rallyAutoPickTimer);
+      setRallyPicking(false);
+      const keepProcessed = state.rally.processed.slice(-40);
+      state.rally = defaultRallyState();
+      state.rally.processed = keepProcessed;
+      rallyRenderer?.clearQueue?.();
+      if (isLive && state.theme === 'rally') {
+        flashWhisper('TA 重开了网球对打');
+      }
+    } else if (msg.kind === 'shot' && RALLY_BEATS[msg.shot]) {
       state.rally.pending = { id: msg.id, shot: msg.shot, ts: Number(msg.ts || Date.now()) };
       state.rally.awaitingSince = 0;
       state.rally.mustShoot = false;
@@ -1530,6 +1610,232 @@
       }
     }
     saveRallyState();
+    renderWidget();
+  }
+
+  // ---------------- Rock-Paper-Scissors (剪刀石头布) ----------------
+  const RPS_BEATS = { rock: 'scissors', scissors: 'paper', paper: 'rock' };
+  const RPS_NAMES = { rock: '石头 ✊', scissors: '剪刀 ✌️', paper: '布 🖐️' };
+
+  function defaultRpsState() {
+    return {
+      score: { a: 0, b: 0 },
+      pending: null, // { id, move, ts } — partner's hidden throw waiting for mine
+      myMove: '',
+      awaitingSince: 0,
+      processed: [],
+    };
+  }
+
+  function rpsStorageKey(room, role) {
+    return `jkcp_rps_${room}_${role}`;
+  }
+
+  function normalizeRpsScore(raw) {
+    return {
+      a: Math.max(0, Math.floor(Number(raw?.a) || 0)),
+      b: Math.max(0, Math.floor(Number(raw?.b) || 0)),
+    };
+  }
+
+  function loadRpsState(room, role) {
+    state.rps = defaultRpsState();
+    try {
+      const raw = JSON.parse(localStorage.getItem(rpsStorageKey(room, role)) || 'null');
+      if (raw) {
+        state.rps.score = normalizeRpsScore(raw.score);
+        state.rps.pending = raw.pending && RPS_BEATS[raw.pending.move] ? raw.pending : null;
+        state.rps.myMove = RPS_BEATS[raw.myMove] ? raw.myMove : '';
+        state.rps.awaitingSince = Number(raw.awaitingSince || 0);
+        state.rps.processed = Array.isArray(raw.processed) ? raw.processed.slice(-40) : [];
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+  }
+
+  function saveRpsState() {
+    if (!activeRoute) return;
+    try {
+      localStorage.setItem(rpsStorageKey(activeRoute.room, activeRoute.role), JSON.stringify(state.rps));
+    } catch {
+      // ignore
+    }
+  }
+
+  function isAwaitingRps() {
+    const since = state.rps?.awaitingSince || 0;
+    return since > 0 && Date.now() - since < RALLY_AWAIT_TIMEOUT_MS;
+  }
+
+  function publishRps(msg) {
+    if (!activeRoute) return;
+    const payload = JSON.stringify(msg);
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).myRps, payload, { qos: 1, retain: true });
+    }
+    if (bcChannel) {
+      bcChannel.postMessage({ type: 'rps', from: activeRoute.role, data: msg });
+    }
+  }
+
+  window.dotResetRps = () => {
+    setRpsPicking(false);
+    const keepProcessed = state.rps ? state.rps.processed.slice(-20) : [];
+    state.rps = defaultRpsState();
+    state.rps.processed = keepProcessed;
+    rpsRenderer?.clearQueue?.();
+    saveRpsState();
+    if (activeRoute) {
+      publishRps({
+        id: generateMsgId(),
+        from: activeRoute.role,
+        kind: 'reset',
+        ts: Date.now(),
+      });
+    }
+    flashWhisper('已重开剪刀石头布');
+    renderWidget();
+  };
+
+  function handleRpsClick() {
+    if (els.lampWidget.classList.contains('rps-picking')) {
+      setRpsPicking(false);
+      return;
+    }
+    if (rpsRenderer && rpsRenderer.isAnimating) return;
+    if (!state.rps.pending && isAwaitingRps()) {
+      setRpsPicking(true, true);
+      flashWhisper('等 TA 出拳（可点重开）');
+      return;
+    }
+    setRpsPicking(true, false);
+  }
+
+  function rpsRevealClip(myMove, theirMove, outcomeMine, score) {
+    const me = activeRoute.role;
+    const ta = activeRoute.partner;
+    const verdict = outcomeMine === 'win' ? '我赢了！' : outcomeMine === 'lose' ? 'TA 赢了' : '平局！';
+    return {
+      type: 'reveal',
+      myMove,
+      theirMove,
+      scoreText: `${score[me]} : ${score[ta]}`,
+      verdict,
+      tone: outcomeMine,
+    };
+  }
+
+  function chooseRpsMove(move) {
+    if (!RPS_BEATS[move] || !activeRoute) return;
+    setRpsPicking(false);
+    if (state.rps.pending) {
+      resolveRpsRound(move, state.rps.pending.move, true);
+    } else {
+      state.rps.myMove = move;
+      state.rps.awaitingSince = Date.now();
+      saveRpsState();
+      publishRps({
+        id: generateMsgId(),
+        from: activeRoute.role,
+        kind: 'throw',
+        move,
+        score: state.rps.score,
+        ts: Date.now(),
+      });
+      rpsRenderer?.play({ type: 'throw', move });
+      flashWhisper(`已出 ${RPS_NAMES[move]}`);
+      sendMissYou();
+    }
+  }
+
+  function resolveRpsRound(myMove, theirMove, broadcastResult) {
+    let outcome = 'tie';
+    if (RPS_BEATS[myMove] === theirMove) outcome = 'win';
+    else if (RPS_BEATS[theirMove] === myMove) outcome = 'lose';
+
+    const score = normalizeRpsScore(state.rps.score);
+    if (outcome === 'win') score[activeRoute.role] += 1;
+    if (outcome === 'lose') score[activeRoute.partner] += 1;
+
+    state.rps.score = score;
+    state.rps.pending = null;
+    state.rps.myMove = '';
+    state.rps.awaitingSince = 0;
+    saveRpsState();
+
+    if (broadcastResult) {
+      publishRps({
+        id: generateMsgId(),
+        from: activeRoute.role,
+        kind: 'result',
+        move: myMove,
+        vs: theirMove,
+        outcome,
+        score,
+        ts: Date.now(),
+      });
+      sendMissYou();
+    }
+
+    if (state.theme === 'rps' && !guestTheme && rpsRenderer) {
+      rpsRenderer.play(rpsRevealClip(myMove, theirMove, outcome, score));
+    }
+    renderWidget();
+  }
+
+  function handleRpsMessage(msg) {
+    if (!msg || !activeRoute || msg.from !== activeRoute.partner || !msg.id) return;
+    if (state.rps.processed.includes(msg.id)) return;
+    state.rps.processed.push(msg.id);
+    state.rps.processed = state.rps.processed.slice(-40);
+
+    const isLive = Math.abs(Date.now() - Number(msg.ts || 0)) <= LIVE_PING_WINDOW_MS;
+    const canAnimate = isLive && state.theme === 'rps' && !guestTheme && rpsRenderer;
+
+    if (msg.kind === 'reset') {
+      setRpsPicking(false);
+      const keepProcessed = state.rps.processed.slice(-40);
+      state.rps = defaultRpsState();
+      state.rps.processed = keepProcessed;
+      rpsRenderer?.clearQueue?.();
+      if (isLive && state.theme === 'rps') {
+        flashWhisper('TA 重开了剪刀石头布');
+      }
+      saveRpsState();
+      renderWidget();
+      return;
+    }
+
+    if (msg.kind === 'throw' && RPS_BEATS[msg.move]) {
+      // Simultaneous throw: I already threw -> resolve deterministically on both sides!
+      if (isAwaitingRps() && RPS_BEATS[state.rps.myMove]) {
+        resolveRpsRound(state.rps.myMove, msg.move, false);
+        return;
+      }
+      if (msg.score) {
+        state.rps.score = normalizeRpsScore(msg.score);
+      }
+      state.rps.pending = { id: msg.id, move: msg.move, ts: Number(msg.ts || Date.now()) };
+      state.rps.myMove = '';
+      state.rps.awaitingSince = 0;
+      if (canAnimate) {
+        rpsRenderer.play({ type: 'incoming' });
+        flashWhisper('TA 已出拳，快选你的！');
+      }
+    } else if (msg.kind === 'result' && RPS_BEATS[msg.move] && RPS_BEATS[msg.vs]) {
+      if (msg.score) {
+        state.rps.score = normalizeRpsScore(msg.score);
+      }
+      state.rps.pending = null;
+      state.rps.myMove = '';
+      state.rps.awaitingSince = 0;
+      const outcomeMine = msg.outcome === 'win' ? 'lose' : msg.outcome === 'lose' ? 'win' : 'tie';
+      if (canAnimate) {
+        rpsRenderer.play(rpsRevealClip(msg.vs, msg.move, outcomeMine, state.rps.score));
+      }
+    }
+    saveRpsState();
     renderWidget();
   }
 
@@ -1652,6 +1958,8 @@
         handleIncomingMood(msg.from, msg.data);
       } else if (msg.type === 'rally' && msg.from === activeRoute.partner) {
         handleRallyMessage(msg.data);
+      } else if (msg.type === 'rps' && msg.from === activeRoute.partner) {
+        handleRpsMessage(msg.data);
       } else if (msg.type === 'presence' && msg.from === activeRoute.partner) {
         state.partnerOnline = Boolean(msg.online);
         renderWidget();
@@ -1755,6 +2063,8 @@
         handleIncomingMood(activeRoute.partner, data);
       } else if (topic === topics.partnerRally) {
         handleRallyMessage(data);
+      } else if (topic === topics.partnerRps) {
+        handleRpsMessage(data);
       } else if (topic === topics.myMood) {
         handleIncomingMood(activeRoute.role, data);
       } else if (topic === topics.partnerPresence) {
@@ -1854,6 +2164,10 @@
       handleRallyBallClick();
       return;
     }
+    if (state.theme === 'rps' && !guestTheme) {
+      handleRpsClick();
+      return;
+    }
     sendMissYou();
   });
 
@@ -1862,7 +2176,24 @@
       e.stopPropagation();
       const btn = e.target.closest('[data-shot]');
       if (!btn || Date.now() < suppressClickUntil) return;
+      if (btn.dataset.shot === 'reset') {
+        window.dotResetRally();
+        return;
+      }
       chooseRallyShot(btn.dataset.shot);
+    });
+  }
+
+  if (els.rpsChips) {
+    els.rpsChips.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const btn = e.target.closest('[data-rps]');
+      if (!btn || Date.now() < suppressClickUntil) return;
+      if (btn.dataset.rps === 'reset') {
+        window.dotResetRps();
+        return;
+      }
+      chooseRpsMove(btn.dataset.rps);
     });
   }
 
@@ -2066,6 +2397,7 @@
     loadLocalState(route.room, route.role);
     loadLocalMood(route.room, route.role);
     loadRallyState(route.room, route.role);
+    loadRpsState(route.room, route.role);
     startDayRolloverWatcher();
     window.DotHistorySync?.flushPending(route.room);
     if (state.myState.pings.length > 0) {

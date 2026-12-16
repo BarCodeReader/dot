@@ -9,6 +9,7 @@
     { id: 'dj', name: 'DJ 打碟' },
     { id: 'tennis', name: '网球' },
     { id: 'rally', name: '网球对打' },
+    { id: 'rps', name: '剪刀石头布' },
     { id: 'rainbow', name: '彩虹' },
     { id: 'heart', name: '心动充能' },
     { id: 'sunset', name: '400天夕阳' },
@@ -1069,6 +1070,11 @@
       }
     }
 
+    clearQueue() {
+      this.queue = [];
+      this.clip = null;
+    }
+
     update(now, dt) {
       // Smoothly move tonearm onto vinyl when online, unread, or scratching
       const targetArm = this.online || this.unread || this.scratchActive ? 1 : 0;
@@ -1893,6 +1899,11 @@
       }
     }
 
+    clearQueue() {
+      this.queue = [];
+      this.clip = null;
+    }
+
     draw(now) {
       const ctx = this.ctx;
       if (!ctx) return;
@@ -2099,6 +2110,245 @@
   }
 
   window.createRallyRenderer = (canvas) => new RallyRenderer(canvas);
+
+  // ============================================================
+  // Rock-Paper-Scissors (剪刀石头布): rock > scissors > paper > rock
+  // Shake countdown -> reveal both hands + running score!
+  // ============================================================
+  const RPS_EMOJI = { rock: '✊', scissors: '✌️', paper: '🖐️' };
+
+  class RpsRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.canvas.width = 168;
+      this.canvas.height = 168;
+      this.active = false;
+      this.incoming = false;
+      this.myMove = '';
+      this.queue = [];
+      this.clip = null;
+      this.rafId = null;
+    }
+
+    get isAnimating() {
+      return Boolean(this.clip) || this.queue.length > 0;
+    }
+
+    setState({ active, incoming, myMove }) {
+      this.active = Boolean(active);
+      this.incoming = Boolean(incoming);
+      this.myMove = myMove || '';
+      if (!this.active) {
+        this.stopLoop();
+        this.queue = [];
+        this.clip = null;
+        return;
+      }
+      this.ensureLoop();
+    }
+
+    clearQueue() {
+      this.queue = [];
+      this.clip = null;
+    }
+
+    // clip: { type: 'throw', move } | { type: 'incoming' } | { type: 'reveal', myMove, theirMove, scoreText, verdict, tone }
+    play(clip) {
+      if (!this.active) return;
+      const durations = { throw: 780, incoming: 820, reveal: 3650 };
+      this.queue.push({ ...clip, duration: durations[clip.type] || 900 });
+      if (!this.clip) this.nextClip();
+      this.ensureLoop();
+    }
+
+    nextClip() {
+      const next = this.queue.shift();
+      this.clip = next ? { ...next, start: performance.now() } : null;
+    }
+
+    ensureLoop() {
+      if (this.rafId) return;
+      const tick = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        if (this.clip && now - this.clip.start >= this.clip.duration) {
+          this.nextClip();
+        }
+        this.draw(now);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    clearQueue() {
+      this.queue = [];
+      this.clip = null;
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 168, 168);
+
+      const clip = this.clip;
+      if (!clip) {
+        this.drawRest(now);
+        return;
+      }
+      const t = clamp01((now - clip.start) / clip.duration);
+      if (clip.type === 'throw') this.drawThrow(t, clip.move);
+      else if (clip.type === 'incoming') this.drawIncoming(t);
+      else if (clip.type === 'reveal') this.drawReveal(t, clip, now);
+    }
+
+    drawEmoji(emoji, x, y, size, rot = 0, scale = 1, alpha = 1) {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale);
+      ctx.font = `${size}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, 0, 2);
+      ctx.restore();
+    }
+
+    drawRest(now) {
+      const ctx = this.ctx;
+      const sec = now / 1000;
+      if (this.incoming) {
+        // Partner already threw -> bouncy mystery fist + warm pulse ring
+        const pulse = 0.5 + 0.5 * Math.sin(sec * 4.4);
+        const bob = Math.abs(Math.sin(sec * 4.4)) * 6;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(84, 84, 56 + pulse * 5, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(244, 168, 92, ${(0.35 + pulse * 0.35).toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+        this.drawEmoji('✊', 84, 86 - bob, 58, Math.sin(sec * 4.4) * 0.12, 1, 1);
+      } else if (this.myMove && RPS_EMOJI[this.myMove]) {
+        // Waiting for partner: softly floating my chosen hand
+        const bob = Math.sin(sec * 2.4) * 3;
+        this.drawEmoji(RPS_EMOJI[this.myMove], 84, 84 + bob, 56, Math.sin(sec * 1.8) * 0.06, 0.96, 0.9);
+      } else {
+        // Idle: gently cycling through ✊ -> ✌️ -> 🖐️ every 1.8s with soft sway
+        const cycle = ['✊', '✌️', '🖐️'];
+        const slot = Math.floor(sec / 1.8) % 3;
+        const frac = (sec / 1.8) % 1;
+        const fade = frac < 0.12 ? frac / 0.12 : frac > 0.88 ? (1 - frac) / 0.12 : 1;
+        const scale = 0.92 + 0.08 * Math.sin(frac * Math.PI);
+        const tilt = Math.sin(sec * 2.2) * 0.09;
+        this.drawEmoji(cycle[slot], 84, 84, 58, tilt, scale, fade);
+      }
+    }
+
+    drawThrow(t, move) {
+      const ctx = this.ctx;
+      const emoji = RPS_EMOJI[move] || '✊';
+      const pop = 0.6 + easeOutBack(clamp01(t / 0.45)) * 0.52;
+      const ringR = 26 + easeOutCubic(t) * 44;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(84, 84, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(240, 168, 96, ${((1 - t) * 0.55).toFixed(3)})`;
+      ctx.lineWidth = 3 * (1 - t * 0.5);
+      ctx.stroke();
+      ctx.restore();
+      this.drawEmoji(emoji, 84, 84, 62, Math.sin(t * Math.PI * 2) * 0.12, pop, 1);
+    }
+
+    drawIncoming(t) {
+      const y = 36 + easeOutBack(clamp01(t / 0.7)) * 48;
+      const s = 0.55 + easeOutBack(clamp01(t / 0.7)) * 0.45;
+      this.drawEmoji('✊', 84, y, 58, Math.sin(t * Math.PI * 3) * 0.16, s, 1);
+    }
+
+    drawReveal(t, clip, now) {
+      const ctx = this.ctx;
+
+      // Phase 1 (0.00 -> 0.27): 3 rhythmic fist pumps (剪刀 · 石头 · 布!)
+      if (t < 0.27) {
+        const p = t / 0.27;
+        const beat = Math.abs(Math.sin(p * Math.PI * 3));
+        const dy = -beat * 18 + 6;
+        const tilt = beat * 0.22;
+        this.drawEmoji('✊', 54, 86 + dy, 46, tilt, 1, 1);
+        this.drawEmoji('✊', 114, 86 + dy, 46, -tilt, 1, 1);
+        return;
+      }
+
+      // Phase 2 (0.27 -> 1.00): Reveal both hands + score card!
+      const p = (t - 0.27) / 0.73;
+      const a = p < 0.1 ? p / 0.1 : p > 0.9 ? (1 - p) / 0.1 : 1;
+      const pop = 0.88 + easeOutBack(Math.min(1, p / 0.2)) * 0.12;
+
+      const tones = {
+        win: [84, 168, 104],
+        lose: [222, 98, 116],
+        tie: [226, 150, 60],
+      };
+      const tone = tones[clip.tone] || tones.tie;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.translate(84, 84);
+      ctx.scale(pop, pop);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 66, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 253, 248, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(${tone[0]}, ${tone[1]}, ${tone[2]}, 0.78)`;
+      ctx.stroke();
+
+      const myE = RPS_EMOJI[clip.myMove] || '✊';
+      const theirE = RPS_EMOJI[clip.theirMove] || '✊';
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 22px -apple-system, "Apple Color Emoji", "PingFang SC", sans-serif';
+      ctx.fillStyle = '#5a554e';
+      ctx.fillText(`${myE} vs ${theirE}`, 0, -32);
+
+      ctx.font = '800 36px -apple-system, "SF Pro Rounded", "PingFang SC", sans-serif';
+      ctx.fillStyle = '#2f2c28';
+      ctx.fillText(clip.scoreText || '0 : 0', 0, 4);
+
+      ctx.font = '700 19px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillStyle = `rgb(${tone[0]}, ${tone[1]}, ${tone[2]})`;
+      ctx.fillText(clip.verdict || '', 0, 38);
+      ctx.restore();
+
+      if (clip.tone === 'win') {
+        const sec = now / 1000;
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + sec * 0.7;
+          const r = 72 + Math.sin(sec * 3.2 + i) * 4;
+          ctx.fillStyle = `rgba(${tone[0]}, ${tone[1]}, ${tone[2]}, ${(0.58 * a).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(84 + Math.cos(ang) * r, 84 + Math.sin(ang) * r, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  window.createRpsRenderer = (canvas) => new RpsRenderer(canvas);
 
   // =========================================================================
   // Ambient Warm Aura & Radiating Stardust Particles (replaces anxious red dot)
@@ -2371,6 +2621,11 @@
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
       }
+    }
+
+    clearQueue() {
+      this.queue = [];
+      this.clip = null;
     }
 
     draw(now) {
