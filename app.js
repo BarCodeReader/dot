@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.13.0';
+  const APP_VERSION = '1.13.1';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -590,9 +590,8 @@
     if (!themeId || themeId === 'minimal') return;
     if (!getAvailableThemes().some((t) => t.id === themeId)) return;
     if (guestTheme) return; // Non-interruptible: an incoming partner animation is already playing
-    // Both on the rally or rps theme: dedicated game channel drives the real duel animation
-    if (themeId === 'rally' && state.theme === 'rally') return;
-    if (themeId === 'rps' && state.theme === 'rps') return;
+    // Rally & RPS have dedicated channels that auto-switch the receiver into the game on live invites
+    if (themeId === 'rally' || themeId === 'rps') return;
 
     if (themeId === state.theme) {
       triggerThemeAnimation(themeId);
@@ -1562,6 +1561,25 @@
     }
   }
 
+  const GAME_INVITE_SWITCH_WINDOW_MS = 10 * 60 * 1000;
+
+  function autoSwitchToGameTheme(themeId) {
+    if (state.theme === themeId && !guestTheme) return false;
+    if (guestTimer) {
+      clearInterval(guestTimer);
+      guestTimer = null;
+    }
+    guestTheme = '';
+    state.theme = themeId;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeId);
+    } catch {
+      // ignore
+    }
+    renderWidget();
+    return true;
+  }
+
   function handleRallyMessage(msg) {
     if (!msg || !activeRoute || msg.from !== activeRoute.partner || !msg.id) return;
     if (state.rally.processed.includes(msg.id)) return;
@@ -1571,8 +1589,9 @@
     if (msg.score) {
       state.rally.score = normalizeRallyScore(msg.score);
     }
-    const isLive = Math.abs(Date.now() - Number(msg.ts || 0)) <= LIVE_PING_WINDOW_MS;
-    const canAnimate = isLive && state.theme === 'rally' && !guestTheme && rallyRenderer;
+    const ageMs = Math.abs(Date.now() - Number(msg.ts || 0));
+    const isLive = ageMs <= LIVE_PING_WINDOW_MS;
+    const isFreshInvite = ageMs <= GAME_INVITE_SWITCH_WINDOW_MS;
 
     if (msg.kind === 'reset') {
       clearTimeout(rallyAutoPickTimer);
@@ -1588,9 +1607,13 @@
       state.rally.pending = { id: msg.id, shot: msg.shot, ts: Number(msg.ts || Date.now()) };
       state.rally.awaitingSince = 0;
       state.rally.mustShoot = false;
-      if (canAnimate) {
+      let autoSwitched = false;
+      if (isFreshInvite && state.theme !== 'rally') {
+        autoSwitched = autoSwitchToGameTheme('rally');
+      }
+      if (isLive && state.theme === 'rally' && !guestTheme && rallyRenderer) {
         rallyRenderer.play({ type: 'incoming' });
-        flashWhisper('TA 发来一球，选你的回击');
+        flashWhisper(autoSwitched ? 'TA 邀你打网球，选回击！' : 'TA 发来一球，选你的回击');
       }
     } else if (msg.kind === 'result' && RALLY_BEATS[msg.shot] && RALLY_BEATS[msg.vs]) {
       state.rally.pending = null;
@@ -1602,7 +1625,7 @@
         saveLocalState();
       }
       const outcomeMine = msg.outcome === 'win' ? 'lose' : msg.outcome === 'lose' ? 'win' : 'tie';
-      if (canAnimate) {
+      if (isLive && state.theme === 'rally' && !guestTheme && rallyRenderer) {
         rallyRenderer.play({ type: 'incoming' });
         rallyRenderer.play(
           rallyResultClip(msg.vs, msg.shot, outcomeMine, state.rally.score, msg.gameWinner || '')
@@ -1790,8 +1813,9 @@
     state.rps.processed.push(msg.id);
     state.rps.processed = state.rps.processed.slice(-40);
 
-    const isLive = Math.abs(Date.now() - Number(msg.ts || 0)) <= LIVE_PING_WINDOW_MS;
-    const canAnimate = isLive && state.theme === 'rps' && !guestTheme && rpsRenderer;
+    const ageMs = Math.abs(Date.now() - Number(msg.ts || 0));
+    const isLive = ageMs <= LIVE_PING_WINDOW_MS;
+    const isFreshInvite = ageMs <= GAME_INVITE_SWITCH_WINDOW_MS;
 
     if (msg.kind === 'reset') {
       setRpsPicking(false);
@@ -1819,9 +1843,13 @@
       state.rps.pending = { id: msg.id, move: msg.move, ts: Number(msg.ts || Date.now()) };
       state.rps.myMove = '';
       state.rps.awaitingSince = 0;
-      if (canAnimate) {
+      let autoSwitched = false;
+      if (isFreshInvite && state.theme !== 'rps') {
+        autoSwitched = autoSwitchToGameTheme('rps');
+      }
+      if (isLive && state.theme === 'rps' && !guestTheme && rpsRenderer) {
         rpsRenderer.play({ type: 'incoming' });
-        flashWhisper('TA 已出拳，快选你的！');
+        flashWhisper(autoSwitched ? 'TA 邀你猜拳，快出拳！' : 'TA 已出拳，快选你的！');
       }
     } else if (msg.kind === 'result' && RPS_BEATS[msg.move] && RPS_BEATS[msg.vs]) {
       if (msg.score) {
@@ -1831,7 +1859,7 @@
       state.rps.myMove = '';
       state.rps.awaitingSince = 0;
       const outcomeMine = msg.outcome === 'win' ? 'lose' : msg.outcome === 'lose' ? 'win' : 'tie';
-      if (canAnimate) {
+      if (isLive && state.theme === 'rps' && !guestTheme && rpsRenderer) {
         rpsRenderer.play(rpsRevealClip(msg.vs, msg.move, outcomeMine, state.rps.score));
       }
     }
