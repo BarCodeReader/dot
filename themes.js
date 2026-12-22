@@ -16,6 +16,7 @@
     { id: 'rainbow', name: '彩虹' },
     { id: 'heart', name: '心动充能' },
     { id: 'sunset', name: '400天夕阳' },
+    { id: 'kunkun', name: 'kunkun 🏀' },
   ];
 
   // Crisp 20x20 pixel palette for Calico Cat
@@ -4939,4 +4940,589 @@
   }
 
   window.createSunset400Renderer = (canvas, opts) => new Sunset400Renderer(canvas, opts);
+
+  // ============================================================
+  // Theme 14: kunkun 🏀 (Q-Chibi Suspenders Basketball Trainee)
+  // Idle: calm court stance gently holding/bouncing basketball
+  // Click: crossover dribble -> 360° spin -> iconic shoulder bump
+  //        (铁山靠) + spinning basketball launch + music notes & stars!
+  // ============================================================
+  class KunkunRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.canvas.width = 186;
+      this.canvas.height = 186;
+      this.active = false;
+      this.isPlaying = false;
+      this.animStart = 0;
+      this.animDuration = 2600;
+      this.rafId = null;
+      this.particles = [];
+    }
+
+    setState({ active }) {
+      const next = Boolean(active);
+      if (this.active === next) return;
+      this.active = next;
+      if (!this.active) {
+        this.stopLoop();
+        return;
+      }
+      this.ensureLoop();
+    }
+
+    triggerPlay() {
+      if (!this.active) return;
+      // Ignore repeated clicks while the combo animation is playing
+      if (this.isPlaying) return;
+      this.isPlaying = true;
+      this.animStart = performance.now();
+      this.particles = [
+        { ang: -2.5, dist: 24, speed: 56, sym: '♪', col: '#f59e0b', phase: 0.0 },
+        { ang: -1.9, dist: 28, speed: 62, sym: '★', col: '#f472b6', phase: 0.08 },
+        { ang: -1.2, dist: 22, speed: 66, sym: '♫', col: '#38bdf8', phase: 0.14 },
+        { ang: -0.5, dist: 26, speed: 58, sym: '✦', col: '#facc15', phase: 0.04 },
+        { ang: 0.25, dist: 24, speed: 52, sym: '★', col: '#fb923c', phase: 0.12 },
+      ];
+      this.ensureLoop();
+    }
+
+    ensureLoop() {
+      if (this.rafId) return;
+      const tick = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        this.draw(now);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    drawBasketball(ctx, x, y, r, spinAngle, squashX = 1, squashY = 1) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(squashX, squashY);
+      ctx.rotate(spinAngle);
+
+      // Sphere shading
+      const grad = ctx.createRadialGradient(-r * 0.32, -r * 0.32, r * 0.12, 0, 0, r);
+      grad.addColorStop(0, '#ffbe6b');
+      grad.addColorStop(0.45, '#f07b28');
+      grad.addColorStop(1, '#b84812');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Basketball seams
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 0.5, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = '#3d2417';
+      ctx.lineWidth = Math.max(1.2, r * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(-r, 0);
+      ctx.lineTo(r, 0);
+      ctx.moveTo(0, -r);
+      ctx.lineTo(0, r);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(-r * 0.78, 0, r * 0.62, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(r * 0.78, 0, r * 0.62, Math.PI * 0.55, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp outline & shine
+      ctx.strokeStyle = '#4a2512';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.32, -r * 0.36, r * 0.28, r * 0.16, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawChibiTrainee(ctx, opts) {
+      const {
+        x, y, lean, scaleX, bobY,
+        lArmAng, rArmAng, lLegAng, rLegAng,
+        hairBounce, wink, smirk,
+      } = opts;
+
+      ctx.save();
+      ctx.translate(x, y + bobY);
+      ctx.rotate(lean);
+      ctx.scale(scaleX, 1);
+
+      // ---- Legs & White Sneakers ----
+      for (const [lx, ang] of [[-9, lLegAng], [9, rLegAng]]) {
+        ctx.save();
+        ctx.translate(lx, 20);
+        ctx.rotate(ang);
+        // Dark suspender pants leg
+        ctx.fillStyle = '#2d2f36';
+        ctx.strokeStyle = '#1f2026';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-5.5, 0, 11, 20, 4);
+        ctx.fill();
+        ctx.stroke();
+        // Crisp white sneaker
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(-6.5, 17, 15, 8.5, 4);
+        ctx.fill();
+        ctx.stroke();
+        // Sneaker sole accent
+        ctx.fillStyle = '#e5dfd5';
+        ctx.fillRect(-5.5, 23, 13, 2);
+        ctx.restore();
+      }
+
+      // ---- Back Arm (Left) ----
+      ctx.save();
+      ctx.translate(-15, -2);
+      ctx.rotate(lArmAng);
+      ctx.fillStyle = '#2d2f36';
+      ctx.strokeStyle = '#1f2026';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-4.5, 0, 9, 21, 4.5);
+      ctx.fill();
+      ctx.stroke();
+      // Hand
+      ctx.fillStyle = '#ffe3cc';
+      ctx.beginPath();
+      ctx.arc(0, 22, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // ---- Torso (White Tee + Iconic Charcoal Suspenders Overalls!) ----
+      // White inner shirt
+      ctx.fillStyle = '#fffdf9';
+      ctx.strokeStyle = '#1f2026';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-16, -6, 32, 30, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Dark charcoal overalls bib & shorts
+      ctx.fillStyle = '#2b2d34';
+      ctx.beginPath();
+      ctx.roundRect(-15, 5, 30, 20, [4, 4, 9, 9]);
+      ctx.fill();
+      ctx.stroke();
+
+      // Signature vertical suspender straps + silver buttons!
+      ctx.fillStyle = '#2b2d34';
+      ctx.fillRect(-11.5, -5.5, 4.8, 13);
+      ctx.fillRect(6.7, -5.5, 4.8, 13);
+      ctx.strokeStyle = '#191a1f';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(-11.5, -5.5, 4.8, 13);
+      ctx.strokeRect(6.7, -5.5, 4.8, 13);
+
+      // Shiny metallic suspender buttons
+      ctx.fillStyle = '#e8ecf2';
+      ctx.beginPath();
+      ctx.arc(-9.1, 7.5, 1.8, 0, Math.PI * 2);
+      ctx.arc(9.1, 7.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ---- Front Arm (Right) ----
+      ctx.save();
+      ctx.translate(15, -2);
+      ctx.rotate(rArmAng);
+      ctx.fillStyle = '#2d2f36';
+      ctx.strokeStyle = '#1f2026';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-4.5, 0, 9, 21, 4.5);
+      ctx.fill();
+      ctx.stroke();
+      // Hand
+      ctx.fillStyle = '#ffe3cc';
+      ctx.beginPath();
+      ctx.arc(0, 22, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // ---- Head & Iconic Silver-Ash Middle-Part Hair (中分!) ----
+      ctx.save();
+      ctx.translate(0, -25);
+
+      // Back hair silhouette
+      ctx.fillStyle = '#8b92a0';
+      ctx.strokeStyle = '#3c404a';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.arc(0, -2, 22.5, Math.PI * 0.85, Math.PI * 2.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Face
+      ctx.fillStyle = '#ffe6d2';
+      ctx.strokeStyle = '#4a3a32';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 1, 18.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Soft cheek blush
+      ctx.fillStyle = 'rgba(248, 146, 152, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(-10, 6.5, 3.6, 2.0, 0, 0, Math.PI * 2);
+      ctx.ellipse(10, 6.5, 3.6, 2.0, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Eyes
+      ctx.fillStyle = '#2a2523';
+      ctx.strokeStyle = '#2a2523';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      // Left eye
+      ctx.beginPath();
+      ctx.arc(-6.8, 2.2, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-7.5, 1.3, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Right eye (confident wink during combo!)
+      if (wink) {
+        ctx.beginPath();
+        ctx.moveTo(4.2, 2.2);
+        ctx.quadraticCurveTo(7.2, -0.5, 10.2, 2.4);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#2a2523';
+        ctx.beginPath();
+        ctx.arc(6.8, 2.2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(6.1, 1.3, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Confident smirk / smile
+      ctx.strokeStyle = '#6c433a';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      if (smirk) {
+        ctx.moveTo(-4, 9.5);
+        ctx.quadraticCurveTo(1, 13.5, 6.5, 8.8);
+      } else {
+        ctx.moveTo(-3.5, 9.8);
+        ctx.quadraticCurveTo(0, 12.2, 3.5, 9.8);
+      }
+      ctx.stroke();
+
+      // Iconic flowing Silver-Ash Middle-Part Bangs (中分刘海!)
+      const hb = hairBounce;
+      const hairGrad = ctx.createLinearGradient(0, -24, 0, 4);
+      hairGrad.addColorStop(0, '#cfd6e2');
+      hairGrad.addColorStop(0.55, '#9ea6b5');
+      hairGrad.addColorStop(1, '#798190');
+      ctx.fillStyle = hairGrad;
+      ctx.strokeStyle = '#3c404a';
+      ctx.lineWidth = 1.7;
+
+      // Left curtain bang
+      ctx.beginPath();
+      ctx.moveTo(0, -18.5);
+      ctx.quadraticCurveTo(-15, -21, -22, -4 + hb);
+      ctx.quadraticCurveTo(-17, 6 + hb * 1.2, -13.5, 2 + hb * 0.7);
+      ctx.quadraticCurveTo(-12, -9, -1, -13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Right curtain bang
+      ctx.beginPath();
+      ctx.moveTo(0, -18.5);
+      ctx.quadraticCurveTo(15, -21, 22, -4 - hb * 0.8);
+      ctx.quadraticCurveTo(17, 6 - hb, 13.5, 2 - hb * 0.6);
+      ctx.quadraticCurveTo(12, -9, 1, -13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Center hair part shine
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(-9, -12, 5, Math.PI * 1.1, Math.PI * 1.65);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(9, -12, 5, Math.PI * 1.35, Math.PI * 1.9);
+      ctx.stroke();
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const sec = now / 1000;
+      const cx = 93;
+      const cy = 93;
+
+      ctx.clearRect(0, 0, 186, 186);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 90, 0, Math.PI * 2);
+      ctx.clip();
+
+      // ---- 1. Warm Minimalist Indoor Basketball Court Backdrop ----
+      const skyGrad = ctx.createRadialGradient(cx, 54, 14, cx, cy, 94);
+      skyGrad.addColorStop(0, '#fffdf7');
+      skyGrad.addColorStop(0.58, '#f8f0df');
+      skyGrad.addColorStop(1, '#ebd9be');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, 186, 186);
+
+      // Court wooden floor
+      const floorGrad = ctx.createLinearGradient(0, 128, 0, 186);
+      floorGrad.addColorStop(0, '#e5c191');
+      floorGrad.addColorStop(1, '#c9975e');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, 132, 186, 56);
+
+      // Crisp court white three-point arc
+      ctx.strokeStyle = 'rgba(255, 252, 245, 0.72)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.ellipse(cx, 152, 66, 18, 0, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+
+      // ---- 2. Compute Animation Pose ----
+      let t = 0;
+      if (this.isPlaying) {
+        t = (now - this.animStart) / this.animDuration;
+        if (t >= 1) {
+          this.isPlaying = false;
+          t = 0;
+        }
+      }
+
+      let charX = cx - 4;
+      let charY = 104;
+      let lean = 0;
+      let scaleX = 1;
+      let bobY = Math.sin(sec * 3.0) * 1.6;
+      let lArmAng = 0.25;
+      let rArmAng = -0.35;
+      let lLegAng = 0.06;
+      let rLegAng = -0.06;
+      let hairBounce = Math.sin(sec * 3.0) * 0.8;
+      let wink = false;
+      let smirk = false;
+
+      // Basketball default idle bounce on right
+      const idlePhase = (sec * 1.6) % 1;
+      const idleBounce = Math.abs(Math.sin(idlePhase * Math.PI));
+      let ballX = cx + 32;
+      let ballY = 140 - idleBounce * 26;
+      let ballR = 13.5;
+      let ballSpin = sec * 2.5;
+      let ballSqX = idleBounce < 0.08 ? 1.14 : 1;
+      let ballSqY = idleBounce < 0.08 ? 0.86 : 1;
+      let showImpact = 0;
+      let showSpeedLines = false;
+
+      if (this.isPlaying) {
+        if (t < 0.36) {
+          // PHASE 1: Rapid Crossover Dribble (极速胯下运球!)
+          const p = t / 0.36;
+          const cycles = p * 3; // 3 snappy crossovers
+          const side = Math.cos(cycles * Math.PI * 2); // +1 right -> -1 left -> +1
+          const bounce = Math.abs(Math.sin(cycles * Math.PI * 2));
+          charX = cx + side * 6;
+          lean = side * 0.14;
+          bobY = -bounce * 6 + 4;
+          lLegAng = 0.24 + side * 0.16;
+          rLegAng = -0.24 + side * 0.16;
+          lArmAng = side < 0 ? 0.55 - bounce * 0.35 : 0.7;
+          rArmAng = side >= 0 ? -0.55 + bounce * 0.35 : -0.7;
+          hairBounce = bounce * 3.5;
+          smirk = true;
+          ballX = cx + side * 30;
+          ballY = 142 - bounce * 32;
+          ballSpin = p * Math.PI * 8;
+          ballSqX = bounce < 0.12 ? 1.18 : 1;
+          ballSqY = bounce < 0.12 ? 0.82 : 1;
+          showSpeedLines = true;
+        } else if (t < 0.62) {
+          // PHASE 2: Dramatic 360° Spin + Finger Ball Spin (华丽转身!)
+          const p = (t - 0.36) / 0.26;
+          scaleX = Math.cos(p * Math.PI * 2);
+          if (Math.abs(scaleX) < 0.15) scaleX = scaleX >= 0 ? 0.15 : -0.15;
+          bobY = -Math.sin(p * Math.PI) * 14;
+          lArmAng = 1.45;
+          rArmAng = -2.35;
+          lLegAng = 0.18;
+          rLegAng = -0.28;
+          hairBounce = Math.sin(p * Math.PI * 3) * 4;
+          wink = true;
+          smirk = true;
+          ballX = cx + Math.sin(p * Math.PI * 2) * 14 + 14;
+          ballY = 66 + bobY - Math.sin(p * Math.PI) * 10;
+          ballSpin = p * Math.PI * 12;
+        } else if (t < 0.88) {
+          // PHASE 3: Iconic Shoulder Bump / 铁山靠 + Spinning Ball Launch!
+          const p = (t - 0.62) / 0.26;
+          const bump = Math.sin(Math.min(1, p * 2.2) * Math.PI * 0.5);
+          const settle = p > 0.5 ? (p - 0.5) / 0.5 : 0;
+          charX = cx - 8 + bump * 14 - settle * 6;
+          lean = 0.34 * bump * (1 - settle * 0.35);
+          bobY = 5 * bump;
+          lArmAng = 0.95 * bump;
+          rArmAng = -0.85 * bump;
+          lLegAng = 0.38 * bump;
+          rLegAng = -0.32 * bump;
+          hairBounce = 4.5 * bump;
+          wink = true;
+          smirk = true;
+          showImpact = Math.max(0, 1 - p * 1.45);
+          // Basketball launches up-right in a stylish spinning arc!
+          const launchP = p;
+          ballX = cx + 22 + Math.sin(launchP * Math.PI) * 34;
+          ballY = 82 - Math.sin(launchP * Math.PI) * 44;
+          ballR = 13.5 + Math.sin(launchP * Math.PI) * 2.8;
+          ballSpin = launchP * Math.PI * 14;
+        } else {
+          // PHASE 4: Cool Landing Catch back into idle
+          const p = (t - 0.88) / 0.12;
+          charX = cx - 4;
+          lean = 0.12 * (1 - p);
+          bobY = Math.sin(p * Math.PI) * -4;
+          lArmAng = 0.25;
+          rArmAng = -0.35;
+          wink = p < 0.5;
+          smirk = true;
+          ballX = cx + 32;
+          ballY = 104 + p * 22;
+          ballSpin = p * Math.PI * 3;
+        }
+      }
+
+      // ---- 3. Dynamic Spotlight & Speed Lines during Combo ----
+      if (this.isPlaying) {
+        const spot = ctx.createRadialGradient(cx, 88, 12, cx, 96, 86);
+        spot.addColorStop(0, 'rgba(255, 240, 186, 0.45)');
+        spot.addColorStop(1, 'rgba(255, 240, 186, 0)');
+        ctx.fillStyle = spot;
+        ctx.fillRect(0, 0, 186, 186);
+      }
+
+      if (showSpeedLines) {
+        ctx.strokeStyle = 'rgba(235, 166, 76, 0.38)';
+        ctx.lineWidth = 1.6;
+        for (const ly of [58, 86, 114]) {
+          ctx.beginPath();
+          ctx.moveTo(22, ly);
+          ctx.lineTo(44, ly);
+          ctx.moveTo(142, ly + 4);
+          ctx.lineTo(164, ly + 4);
+          ctx.stroke();
+        }
+      }
+
+      // ---- 4. Impact Shockwave & Music Notes / Stars on Shoulder Bump! ----
+      if (showImpact > 0.02) {
+        const ringR = 24 + (1 - showImpact) * 54;
+        ctx.strokeStyle = `rgba(245, 158, 11, ${(showImpact * 0.65).toFixed(3)})`;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(cx + 12, 92, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const pT = (t - 0.62) / 0.26;
+        ctx.font = '700 15px -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const pt of this.particles) {
+          const pp = Math.max(0, pT - pt.phase);
+          if (pp <= 0) continue;
+          const dist = pt.dist + pp * pt.speed;
+          const px = cx + Math.cos(pt.ang) * dist;
+          const py = 86 + Math.sin(pt.ang) * dist;
+          const pa = Math.max(0, 1 - pp * 1.25);
+          ctx.save();
+          ctx.globalAlpha = pa;
+          ctx.fillStyle = pt.col;
+          ctx.fillText(pt.sym, px, py);
+          ctx.restore();
+        }
+      }
+
+      // ---- 5. Floor Shadows ----
+      ctx.fillStyle = 'rgba(84, 52, 24, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(charX, 148, 22, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const ballShadowScale = Math.max(0.45, 1 - Math.max(0, 142 - ballY) / 110);
+      ctx.fillStyle = `rgba(84, 52, 24, ${(0.20 * ballShadowScale).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(ballX, 149, 13 * ballShadowScale, 3.8 * ballShadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ---- 6. Draw Character & Basketball ----
+      this.drawChibiTrainee(ctx, {
+        x: charX,
+        y: charY,
+        lean,
+        scaleX,
+        bobY,
+        lArmAng,
+        rArmAng,
+        lLegAng,
+        rLegAng,
+        hairBounce,
+        wink,
+        smirk,
+      });
+
+      this.drawBasketball(ctx, ballX, ballY, ballR, ballSpin, ballSqX, ballSqY);
+
+      // Subtle warm studio rim
+      ctx.strokeStyle = 'rgba(255, 250, 240, 0.72)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 89, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  window.createKunkunRenderer = (canvas) => new KunkunRenderer(canvas);
 })();

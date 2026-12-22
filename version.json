@@ -1,6 +1,6 @@
 {
-  "version": "1.18.7",
-  "appVersion": "1.18.7",
+  "version": "1.19.0",
+  "appVersion": "1.19.0",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
@@ -19,5 +19,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "修复「再来」按钮文字换行变竖排的问题，并加粗居中显示按钮下方的鱼获星级（★～★★★★★ / 👁️ 深渊）"
+  "notes": "新增主题「kunkun 🏀」：Q 版银灰中分背带裤篮球练习生，平时安静拍球待机，点击触发胯下运球 → 360° 转身 → 招牌铁山靠 + 篮球飞旋与音符星光连招，并同步展示给对方"
 }

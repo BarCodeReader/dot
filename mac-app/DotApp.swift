@@ -582,6 +582,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("rainbow", "彩虹"),
         ("heart", "心动充能"),
         ("sunset", "400天夕阳"),
+        ("kunkun", "kunkun 🏀"),
     ]
     private var myMoodEnabled = false
     private var myMoodValue = "😊"

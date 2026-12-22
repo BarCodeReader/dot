@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.18.7';
+  const APP_VERSION = '1.19.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -88,6 +88,7 @@
     rainbowCanvas: document.getElementById('rainbow-canvas'),
     heartCanvas: document.getElementById('heart-canvas'),
     sunsetCanvas: document.getElementById('sunset-canvas'),
+    kunkunCanvas: document.getElementById('kunkun-canvas'),
     moodBadge: document.getElementById('mood-badge'),
     btnLabel: document.getElementById('btn-label'),
     whisperText: document.getElementById('whisper-text'),
@@ -353,6 +354,11 @@
         })
       : null;
 
+  const kunkunRenderer =
+    els.kunkunCanvas && typeof window.createKunkunRenderer === 'function'
+      ? window.createKunkunRenderer(els.kunkunCanvas)
+      : null;
+
   const auraRenderer =
     els.auraCanvas && typeof window.createAuraParticleRenderer === 'function'
       ? window.createAuraParticleRenderer(els.auraCanvas)
@@ -586,6 +592,9 @@
       case 'weather':
         weatherRenderer?.triggerMagic();
         break;
+      case 'kunkun':
+        kunkunRenderer?.triggerPlay();
+        break;
       default:
         break;
     }
@@ -614,6 +623,8 @@
         return Boolean(sunsetRenderer && sunsetRenderer.isPlaying);
       case 'weather':
         return Boolean(weatherRenderer && weatherRenderer.isAnimating);
+      case 'kunkun':
+        return Boolean(kunkunRenderer && kunkunRenderer.isPlaying);
       default:
         return false;
     }
@@ -1158,6 +1169,12 @@
     if (sunsetRenderer) {
       sunsetRenderer.setState({
         active: activeTheme === 'sunset',
+      });
+    }
+
+    if (kunkunRenderer) {
+      kunkunRenderer.setState({
+        active: activeTheme === 'kunkun',
       });
     }
 
@@ -2830,6 +2847,9 @@
     }
     if (weatherRenderer) {
       weatherRenderer.triggerMagic();
+    }
+    if (kunkunRenderer) {
+      kunkunRenderer.triggerPlay();
     }
     if (auraRenderer && wasReplying) {
       auraRenderer.triggerBurst();

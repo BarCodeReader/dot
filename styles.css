@@ -1118,6 +1118,47 @@ body.is-native-widget .lamp-widget[data-theme="sunset"][data-unread="true"] .mis
   filter: blur(0.5px);
 }
 
+/* kunkun Basketball Trainee Theme Canvas */
+.kunkun-canvas {
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.24s ease, filter 0.24s ease;
+  z-index: 2;
+}
+
+.lamp-widget[data-theme="kunkun"] .kunkun-canvas {
+  display: block;
+}
+
+.lamp-widget[data-theme="kunkun"] .core-dot {
+  display: none;
+}
+
+.lamp-widget[data-theme="kunkun"] .miss-btn,
+.lamp-widget[data-theme="kunkun"] .miss-btn:hover,
+.lamp-widget[data-theme="kunkun"] .miss-btn:active,
+body.is-native-widget .lamp-widget[data-theme="kunkun"] .miss-btn.is-native-hover {
+  background: transparent;
+  border-color: rgba(214, 152, 86, 0.40);
+  box-shadow: 0 4px 16px rgba(176, 114, 52, 0.20), 0 1px 4px rgba(120, 76, 36, 0.12);
+}
+
+.lamp-widget[data-theme="kunkun"][data-unread="true"] .miss-btn {
+  border-color: rgba(244, 174, 108, 0.65);
+  box-shadow: 0 0 18px var(--warm-glow), 0 0 8px rgba(244, 168, 108, 0.35);
+}
+
+body:not(.is-native-widget) .lamp-widget[data-theme="kunkun"][data-unread="true"] .miss-btn:hover .kunkun-canvas,
+body:not(.is-native-widget) .lamp-widget[data-theme="kunkun"][data-unread="true"] .miss-btn:focus-visible .kunkun-canvas,
+body.is-native-widget .lamp-widget[data-theme="kunkun"][data-unread="true"] .miss-btn.is-native-hover .kunkun-canvas {
+  opacity: 0.45;
+  filter: blur(0.45px);
+}
+
 /* Crystal Weather Globe Theme Canvas */
 .weather-canvas {
   position: absolute;
@@ -1607,6 +1648,7 @@ body.is-native-widget .luck-canvas {
 
 body.is-native-widget .rainbow-canvas,
 body.is-native-widget .sunset-canvas,
+body.is-native-widget .kunkun-canvas,
 body.is-native-widget .weather-canvas,
 body.is-native-widget .fishing-canvas {
   width: 56px;
