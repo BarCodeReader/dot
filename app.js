@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.19.0';
+  const APP_VERSION = '1.20.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -89,6 +89,7 @@
     heartCanvas: document.getElementById('heart-canvas'),
     sunsetCanvas: document.getElementById('sunset-canvas'),
     kunkunCanvas: document.getElementById('kunkun-canvas'),
+    christmasCanvas: document.getElementById('christmas-canvas'),
     moodBadge: document.getElementById('mood-badge'),
     btnLabel: document.getElementById('btn-label'),
     whisperText: document.getElementById('whisper-text'),
@@ -359,6 +360,11 @@
       ? window.createKunkunRenderer(els.kunkunCanvas)
       : null;
 
+  const christmasRenderer =
+    els.christmasCanvas && typeof window.createChristmasRenderer === 'function'
+      ? window.createChristmasRenderer(els.christmasCanvas)
+      : null;
+
   const auraRenderer =
     els.auraCanvas && typeof window.createAuraParticleRenderer === 'function'
       ? window.createAuraParticleRenderer(els.auraCanvas)
@@ -595,6 +601,9 @@
       case 'kunkun':
         kunkunRenderer?.triggerPlay();
         break;
+      case 'christmas':
+        christmasRenderer?.triggerFestive();
+        break;
       default:
         break;
     }
@@ -625,6 +634,8 @@
         return Boolean(weatherRenderer && weatherRenderer.isAnimating);
       case 'kunkun':
         return Boolean(kunkunRenderer && kunkunRenderer.isPlaying);
+      case 'christmas':
+        return Boolean(christmasRenderer && christmasRenderer.isPlaying);
       default:
         return false;
     }
@@ -1175,6 +1186,12 @@
     if (kunkunRenderer) {
       kunkunRenderer.setState({
         active: activeTheme === 'kunkun',
+      });
+    }
+
+    if (christmasRenderer) {
+      christmasRenderer.setState({
+        active: activeTheme === 'christmas',
       });
     }
 
@@ -2850,6 +2867,9 @@
     }
     if (kunkunRenderer) {
       kunkunRenderer.triggerPlay();
+    }
+    if (christmasRenderer) {
+      christmasRenderer.triggerFestive();
     }
     if (auraRenderer && wasReplying) {
       auraRenderer.triggerBurst();
