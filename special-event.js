@@ -82,13 +82,27 @@
   }
   syncEffectUI();
 
+  function syncLiveDesktopPreview() {
+    if (!isNativeHost) return;
+    try {
+      window.webkit.messageHandlers.dotNative.postMessage({
+        action: 'updateSpecialPreview',
+        event: currentPayload('preview'),
+      });
+    } catch {
+      // ignore
+    }
+  }
+
   toggleFw.addEventListener('click', () => {
     state.enableFireworks = !state.enableFireworks;
     syncEffectUI();
+    syncLiveDesktopPreview();
   });
   toggleLn.addEventListener('click', () => {
     state.enableLanterns = !state.enableLanterns;
     syncEffectUI();
+    syncLiveDesktopPreview();
   });
 
   function updateCharCount() {
@@ -96,6 +110,7 @@
     if (chars.length > 200) msgInput.value = chars.slice(0, 200).join('');
     state.text = msgInput.value;
     charCounter.textContent = `${[...msgInput.value].length} / 200`;
+    syncLiveDesktopPreview();
   }
   updateCharCount();
   msgInput.addEventListener('input', updateCharCount);
@@ -110,12 +125,14 @@
   fontSlider.addEventListener('input', () => {
     state.fontSize = Number(fontSlider.value);
     fontVal.textContent = `${state.fontSize} px`;
+    syncLiveDesktopPreview();
   });
 
   opacitySlider.addEventListener('input', () => {
     const v = Number(opacitySlider.value);
     state.bgOpacity = v / 100;
     opacityVal.textContent = `${v}%`;
+    syncLiveDesktopPreview();
   });
 
   document.getElementById('color-row').addEventListener('click', (e) => {
@@ -125,6 +142,7 @@
     for (const b of document.querySelectorAll('#color-row .color-pill')) {
       b.classList.toggle('is-active', b === btn);
     }
+    syncLiveDesktopPreview();
   });
 
   durationSelect.addEventListener('change', () => {

@@ -48,13 +48,19 @@
       let fadingOut = false;
       let fadeStart = 0;
 
-      function applyFromHash() {
+      function applyInitialConfig() {
+        if (window.__DOT_INITIAL_OVERLAY_CONFIG__ && typeof window.__DOT_INITIAL_OVERLAY_CONFIG__ === 'object') {
+          config = { ...config, ...window.__DOT_INITIAL_OVERLAY_CONFIG__ };
+          return;
+        }
         try {
           const raw = window.location.hash.replace(/^#/, '');
           const params = new URLSearchParams(raw);
           const dataB64 = params.get('data');
           if (dataB64) {
-            const bin = atob(dataB64);
+            const std = dataB64.replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, '+');
+            const padded = std + '='.repeat((4 - (std.length % 4)) % 4);
+            const bin = atob(padded);
             const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
             const parsed = JSON.parse(new TextDecoder().decode(bytes));
             if (parsed && typeof parsed === 'object') {
@@ -65,12 +71,11 @@
           // ignore malformed payload
         }
       }
-      applyFromHash();
+      applyInitialConfig();
 
       window.dotConfigureOverlay = (nextCfg) => {
         if (nextCfg && typeof nextCfg === 'object') {
           config = { ...config, ...nextCfg };
-          startedAt = performance.now();
           fadingOut = false;
         }
       };

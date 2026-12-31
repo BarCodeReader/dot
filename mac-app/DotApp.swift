@@ -1634,6 +1634,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             if let ev = body["event"] as? [String: Any] {
                 showSpecialEventOverlay(eventDict: ev)
             }
+        case "updateSpecialPreview":
+            if let wv = specialOverlayWebView,
+               let ev = body["event"] as? [String: Any],
+               let data = try? JSONSerialization.data(withJSONObject: ev),
+               let jsonStr = String(data: data, encoding: .utf8) {
+                wv.evaluateJavaScript("window.dotConfigureOverlay?.(\(jsonStr));", completionHandler: nil)
+            }
         case "specialEventsUpdated":
             if let events = body["events"] as? [[String: Any]],
                let data = try? JSONSerialization.data(withJSONObject: events),
@@ -1689,10 +1696,13 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         closeSpecialEventOverlay()
         guard let screenFrame = NSScreen.main?.frame else { return }
         let port = localServer?.port ?? 18910
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: eventDict) else { return }
-        let b64 = jsonData.base64EncodedString()
-        let encodedB64 = b64.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? b64
-        guard let url = URL(string: "http://127.0.0.1:\(port)/special-overlay.html#data=\(encodedB64)") else { return }
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: eventDict),
+              let jsonStr = String(data: jsonData, encoding: .utf8) else { return }
+        let urlSafeB64 = jsonData.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        guard let url = URL(string: "http://127.0.0.1:\(port)/special-overlay.html#data=\(urlSafeB64)") else { return }
 
         // 1. Borderless transparent fullscreen mouse-through overlay panel
         let overlay = NSPanel(
@@ -1711,6 +1721,11 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
         let cfg = WKWebViewConfiguration()
         let uc = WKUserContentController()
+        uc.addUserScript(WKUserScript(
+            source: "window.__DOT_INITIAL_OVERLAY_CONFIG__ = \(jsonStr);",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
         uc.add(self, name: "dotNative")
         cfg.userContentController = uc
         let wv = WKWebView(frame: NSRect(origin: .zero, size: screenFrame.size), configuration: cfg)
