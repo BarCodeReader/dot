@@ -216,24 +216,35 @@
   });
 
   // ---- Local Persistence via /api/special-events + Native MQTT Broadcast ----
+  // Privacy rule: Only events created by the current user (`role`) are visible in the Studio!
+  // Partner-created surprise events stay hidden on disk and auto-trigger at their UTC+8 moment.
   function storageKey() {
-    return `jkcp_special_events_${room || 'default'}`;
+    return `jkcp_special_events_${room || 'default'}_${role}`;
+  }
+
+  function isOwnEvent(ev) {
+    if (!ev || !ev.id) return false;
+    const creator = String(ev.createdBy || '').toLowerCase();
+    return !creator || creator === role;
   }
 
   async function loadEvents() {
     try {
       const local = JSON.parse(localStorage.getItem(storageKey()) || '[]');
-      if (Array.isArray(local)) scheduledEvents = local;
+      if (Array.isArray(local)) scheduledEvents = local.filter(isOwnEvent);
     } catch {
       scheduledEvents = [];
     }
     if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
       try {
-        const resp = await fetch(`./api/special-events?room=${encodeURIComponent(room || 'default')}`, { cache: 'no-store' });
+        const resp = await fetch(
+          `./api/special-events?room=${encodeURIComponent(room || 'default')}&viewer=${encodeURIComponent(role)}`,
+          { cache: 'no-store' }
+        );
         if (resp.ok) {
           const data = await resp.json();
           if (data && Array.isArray(data.events)) {
-            scheduledEvents = data.events;
+            scheduledEvents = data.events.filter(isOwnEvent);
             localStorage.setItem(storageKey(), JSON.stringify(scheduledEvents));
           }
         }
@@ -245,6 +256,7 @@
   }
 
   async function persistEvents(notifyNative = true) {
+    scheduledEvents = scheduledEvents.filter(isOwnEvent);
     scheduledEvents.sort((a, b) => (a.triggerTs || 0) - (b.triggerTs || 0));
     try {
       localStorage.setItem(storageKey(), JSON.stringify(scheduledEvents));
@@ -253,11 +265,14 @@
     }
     if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
       try {
-        await fetch(`./api/special-events?room=${encodeURIComponent(room || 'default')}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ events: scheduledEvents, replace: true }),
-        });
+        await fetch(
+          `./api/special-events?room=${encodeURIComponent(room || 'default')}&viewer=${encodeURIComponent(role)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ events: scheduledEvents, replace: true, ownerRole: role }),
+          }
+        );
       } catch {
         // ignore
       }

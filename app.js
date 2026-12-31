@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.21.1';
+  const APP_VERSION = '1.21.2';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -2580,9 +2580,12 @@
   }
 
   // ---------------- Special Events Sync (UTC+8 Fullscreen Fireworks & Lanterns) ----------------
+  // Only the creator can see their events in the Studio; partner receives them silently on disk for zero-spoiler surprises!
   window.dotPublishSpecialEvents = (eventsList) => {
     if (!activeRoute || !Array.isArray(eventsList)) return;
-    const shared = eventsList.filter((e) => e && e.id && e.triggerTs && e.syncPartner !== false);
+    const shared = eventsList
+      .filter((e) => e && e.id && e.triggerTs && e.syncPartner !== false && (!e.createdBy || e.createdBy === activeRoute.role))
+      .map((e) => ({ ...e, createdBy: activeRoute.role }));
     const payload = JSON.stringify({ from: activeRoute.role, events: shared.slice(-20), ts: Date.now() });
     if (mqttClient && mqttClient.connected) {
       mqttClient.publish(topicsFor(activeRoute.room).mySpecialEvents, payload, { qos: 1, retain: true });
@@ -2592,10 +2595,10 @@
   function syncLocalSpecialEventsToMqtt() {
     if (!activeRoute) return;
     if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') return;
-    fetch(`./api/special-events?room=${encodeURIComponent(activeRoute.room)}`, { cache: 'no-store' })
+    fetch(`./api/special-events?room=${encodeURIComponent(activeRoute.room)}&viewer=${encodeURIComponent(activeRoute.role)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data && Array.isArray(data.events) && data.events.length > 0) {
+        if (data && Array.isArray(data.events)) {
           const mine = data.events.filter((e) => e && e.syncPartner !== false && (!e.createdBy || e.createdBy === activeRoute.role));
           if (mine.length > 0) {
             window.dotPublishSpecialEvents(mine);
@@ -2607,13 +2610,14 @@
 
   function handleIncomingSpecialEvents(data) {
     if (!activeRoute || !data || !Array.isArray(data.events)) return;
-    const incoming = data.events.filter((e) => e && e.id && e.triggerTs && e.syncPartner !== false);
-    if (!incoming.length) return;
+    const incoming = data.events
+      .filter((e) => e && e.id && e.triggerTs && e.syncPartner !== false)
+      .map((e) => ({ ...e, createdBy: activeRoute.partner }));
     if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
       fetch(`./api/special-events?room=${encodeURIComponent(activeRoute.room)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events: incoming, replace: false }),
+        body: JSON.stringify({ events: incoming, replace: true, ownerRole: activeRoute.partner }),
       })
         .then(() => {
           try {

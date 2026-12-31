@@ -271,11 +271,13 @@ final class EmbeddedHTTPServer {
 
     private func handleSpecialEventsAPI(_ fd: Int32, method: String, query: String, body: Data) {
         var room = "default"
+        var viewer = ""
         for pair in query.split(separator: "&") {
             let kv = pair.split(separator: "=", maxSplits: 1)
-            if kv.count == 2 && kv[0] == "room" {
+            if kv.count == 2 {
                 let decoded = String(kv[1]).removingPercentEncoding ?? String(kv[1])
-                if !decoded.isEmpty { room = decoded }
+                if kv[0] == "room" && !decoded.isEmpty { room = decoded }
+                if kv[0] == "viewer" && !decoded.isEmpty { viewer = decoded.lowercased() }
             }
         }
         let safeRoom = String(room.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-" })
@@ -290,14 +292,25 @@ final class EmbeddedHTTPServer {
             let incomingObj = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
             let incomingArr = incomingObj?["events"] as? [[String: Any]] ?? []
             let replaceAll = (incomingObj?["replace"] as? Bool) ?? false
+            let ownerRole = (incomingObj?["ownerRole"] as? String)?.lowercased() ?? ""
 
             var mergedById: [String: [String: Any]] = [:]
-            if !replaceAll,
-               let existingData = try? Data(contentsOf: fileURL),
+            if let existingData = try? Data(contentsOf: fileURL),
                let existingObj = try? JSONSerialization.jsonObject(with: existingData) as? [String: Any],
                let existingArr = existingObj["events"] as? [[String: Any]] {
                 for item in existingArr {
-                    if let id = item["id"] as? String { mergedById[id] = item }
+                    guard let id = item["id"] as? String else { continue }
+                    if replaceAll {
+                        if ownerRole.isEmpty {
+                            continue
+                        }
+                        // Only replace events belonging to ownerRole; keep partner's hidden surprises intact!
+                        let creator = (item["createdBy"] as? String)?.lowercased() ?? ""
+                        if creator == ownerRole || creator.isEmpty {
+                            continue
+                        }
+                    }
+                    mergedById[id] = item
                 }
             }
             for item in incomingArr {
@@ -313,10 +326,32 @@ final class EmbeddedHTTPServer {
             if let outData = try? JSONSerialization.data(withJSONObject: outObj) {
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 try? outData.write(to: fileURL, options: .atomic)
+                if !viewer.isEmpty {
+                    let visible = sorted.filter {
+                        let c = ($0["createdBy"] as? String)?.lowercased() ?? ""
+                        return c.isEmpty || c == viewer
+                    }
+                    let respData = (try? JSONSerialization.data(withJSONObject: ["events": visible])) ?? Data("{\"events\":[]}".utf8)
+                    sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: respData)
+                    return
+                }
                 sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: outData)
                 return
             }
             sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: Data("{\"events\":[]}".utf8))
+            return
+        }
+
+        if !viewer.isEmpty,
+           let rawData = try? Data(contentsOf: fileURL),
+           let obj = try? JSONSerialization.jsonObject(with: rawData) as? [String: Any],
+           let allArr = obj["events"] as? [[String: Any]] {
+            let visible = allArr.filter {
+                let c = ($0["createdBy"] as? String)?.lowercased() ?? ""
+                return c.isEmpty || c == viewer
+            }
+            let respData = (try? JSONSerialization.data(withJSONObject: ["events": visible])) ?? Data("{\"events\":[]}".utf8)
+            sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: respData)
             return
         }
 
