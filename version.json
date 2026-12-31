@@ -1,6 +1,6 @@
 {
-  "version": "1.20.0",
-  "appVersion": "1.20.0",
+  "version": "1.21.0",
+  "appVersion": "1.21.0",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
@@ -10,6 +10,10 @@
     "fish-atlas.webp",
     "ice-scene.webp",
     "themes.js",
+    "special-effects.js",
+    "special-event.html",
+    "special-event.js",
+    "special-overlay.html",
     "supabase-config.js",
     "supabase-sync.js",
     "calendar.html",
@@ -19,5 +23,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "圣诞节限定主题「圣诞快乐 🎄」：平时是暖光飘雪圣诞树水晶球，每次点击随机播放 3 段圣诞动画（驯鹿雪橇递礼物 / 圣诞树后走出飞吻 / 睡梦中悄悄塞礼物进圣诞袜）并同步给对方"
+  "notes": "重磅跨年升级：新增「跨年 2027 🎆」主题（两脚站立小猪牵金色 7 气球拴住 6 变 2027 + 烟花），并新增右键「特殊事件…」工坊——支持 UTC+8 定时触发全屏透明 3D 球形真实烟花与景深孔明灯叠加、最多 200 字（；换行 + Emoji）、字号与背景透明度实时预览，并自动同步给 TA 双端准点绽放"
 }

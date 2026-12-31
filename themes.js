@@ -18,6 +18,7 @@
     { id: 'sunset', name: '400天夕阳' },
     { id: 'kunkun', name: 'kunkun 🏀' },
     { id: 'christmas', name: '圣诞快乐 🎄' },
+    { id: 'newyear2027', name: '跨年 2027 🎆' },
   ];
 
   // Crisp 20x20 pixel palette for Calico Cat
@@ -6287,4 +6288,516 @@
   }
 
   window.createChristmasRenderer = (canvas) => new ChristmasRenderer(canvas);
+
+  // ============================================================
+  // Theme 16: New Year 2027 (跨年 2027 🎆)
+  // Standing 2-legged Peppa-style piggy walks across 2026 holding a
+  // golden "7" foil balloon, ties it over "6" -> 2027, then celebrates
+  // under realistic sparkling fireworks!
+  // ============================================================
+  class NewYear2027Renderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.canvas.width = 186;
+      this.canvas.height = 186;
+      this.active = false;
+      this.isPlaying = false;
+      this.animStart = 0;
+      this.animDuration = 5600;
+      this.rafId = null;
+      this.stars = Array.from({ length: 24 }, (_, i) => ({
+        x: ((i * 47 + 19) % 186),
+        y: ((i * 31 + 11) % 116),
+        r: 0.9 + (i % 3) * 0.65,
+        ph: i * 1.1,
+      }));
+      this.fireworks = [
+        { cx: 48, cy: 44, start: 0.63, dur: 0.28, color: '#ffd659', color2: '#fff4c2', rays: 18, maxR: 34 },
+        { cx: 138, cy: 40, start: 0.68, dur: 0.28, color: '#ff6f91', color2: '#ffd0dc', rays: 18, maxR: 36 },
+        { cx: 94, cy: 32, start: 0.74, dur: 0.26, color: '#64d8ff', color2: '#e2f8ff', rays: 20, maxR: 38 },
+        { cx: 38, cy: 74, start: 0.80, dur: 0.22, color: '#ffa94d', color2: '#ffe8cc', rays: 14, maxR: 26 },
+        { cx: 148, cy: 76, start: 0.83, dur: 0.22, color: '#b197fc', color2: '#f3ebff', rays: 14, maxR: 28 },
+      ];
+    }
+
+    setState({ active }) {
+      const next = Boolean(active);
+      if (this.active === next) return;
+      this.active = next;
+      if (!this.active) {
+        this.stopLoop();
+        return;
+      }
+      this.ensureLoop();
+    }
+
+    triggerCelebrate() {
+      if (!this.active) return;
+      if (this.isPlaying) return;
+      this.isPlaying = true;
+      this.animStart = performance.now();
+      this.ensureLoop();
+    }
+
+    ensureLoop() {
+      if (this.rafId) return;
+      const tick = (now) => {
+        if (!this.active) {
+          this.rafId = null;
+          return;
+        }
+        this.draw(now);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    drawStandingPiggy(ctx, opts) {
+      const { x, y, scale = 1, facing = 1, walkPhase = 0, tiePose = false, cheer = false, happyEyes = false } = opts;
+      const bounce = cheer ? Math.abs(Math.sin(walkPhase)) * 7.5 : Math.abs(Math.sin(walkPhase)) * 2.4;
+
+      ctx.save();
+      ctx.translate(x, y - bounce);
+      ctx.scale(scale * facing, scale);
+
+      const swing = cheer ? Math.sin(walkPhase) * 0.28 : Math.sin(walkPhase) * 0.42;
+
+      ctx.strokeStyle = '#ea89a4';
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-12, 10);
+      ctx.bezierCurveTo(-20, 8, -21, 1, -15, 2);
+      ctx.bezierCurveTo(-12, 3, -15, 7, -18, 5);
+      ctx.stroke();
+
+      for (const [lx, ang] of [[-5, swing], [5, -swing]]) {
+        ctx.save();
+        ctx.translate(lx, 17);
+        ctx.rotate(ang);
+        ctx.strokeStyle = '#f49cb4';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(0, 12);
+        ctx.stroke();
+        ctx.fillStyle = '#262328';
+        ctx.beginPath();
+        ctx.ellipse(2.2, 13, 5.2, 2.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(-9, 1);
+      ctx.rotate(cheer ? -2.2 + Math.sin(walkPhase) * 0.2 : 0.45 - swing * 0.5);
+      ctx.strokeStyle = '#f49cb4';
+      ctx.lineWidth = 2.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(-10, 5);
+      ctx.moveTo(-10, 5); ctx.lineTo(-13, 3);
+      ctx.moveTo(-10, 5); ctx.lineTo(-13.5, 6);
+      ctx.stroke();
+      ctx.restore();
+
+      const dressGrad = ctx.createLinearGradient(0, -6, 0, 19);
+      dressGrad.addColorStop(0, '#f0545c');
+      dressGrad.addColorStop(1, '#d1323d');
+      ctx.fillStyle = dressGrad;
+      ctx.strokeStyle = '#8d1f29';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-8, -5);
+      ctx.quadraticCurveTo(-15, 7, -14, 18);
+      ctx.quadraticCurveTo(0, 20.5, 14, 18);
+      ctx.quadraticCurveTo(15, 7, 8, -5);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 224, 128, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-12.5, 15.5);
+      ctx.quadraticCurveTo(0, 17.5, 12.5, 15.5);
+      ctx.stroke();
+
+      let frontAng = -0.35 + swing * 0.25;
+      if (tiePose) frontAng = -0.85 + Math.sin(walkPhase * 2) * 0.18;
+      if (cheer) frontAng = -1.25 - Math.sin(walkPhase) * 0.22;
+      ctx.save();
+      ctx.translate(9, 1);
+      ctx.rotate(frontAng);
+      ctx.strokeStyle = '#f49cb4';
+      ctx.lineWidth = 2.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(12, 0);
+      ctx.moveTo(12, 0); ctx.lineTo(15, -2.5);
+      ctx.moveTo(12, 0); ctx.lineTo(15.5, 0.5);
+      ctx.stroke();
+      ctx.restore();
+
+      const handLocalX = 9 + Math.cos(frontAng) * 13;
+      const handLocalY = 1 + Math.sin(frontAng) * 13;
+
+      ctx.save();
+      ctx.translate(0, -16);
+      ctx.fillStyle = '#fbb4c8';
+      ctx.strokeStyle = '#d46b89';
+      ctx.lineWidth = 1.7;
+      for (const [ex, ey, er] of [[-5, -13, -0.18], [2, -14, 0.12]]) {
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, 3.6, 6.2, er, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = '#ffc4d6';
+      ctx.beginPath();
+      ctx.moveTo(-2, -11);
+      ctx.bezierCurveTo(-15, -11, -15, 11, -1, 11);
+      ctx.bezierCurveTo(6, 11, 11, 7, 13, 2);
+      ctx.lineTo(20, 0);
+      ctx.bezierCurveTo(23, -1, 23, -8, 19, -9);
+      ctx.lineTo(6, -11);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#ff9fb9';
+      ctx.beginPath();
+      ctx.ellipse(20.5, -4.5, 3.2, 4.8, 0.12, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c44d72';
+      ctx.beginPath();
+      ctx.arc(19.6, -5.8, 1.0, 0, Math.PI * 2);
+      ctx.arc(21.4, -3.5, 1.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ff85a8';
+      ctx.beginPath();
+      ctx.arc(-5.5, 2.5, 4.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (const [ex, ey] of [[-1.5, -4.2], [5.0, -4.8]]) {
+        if (happyEyes) {
+          ctx.strokeStyle = '#38222a';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(ex, ey + 1, 2.3, Math.PI * 1.1, Math.PI * 1.9);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#d46b89';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 2.7, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#2a2226';
+          ctx.beginPath();
+          ctx.arc(ex + 0.6, ey, 1.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.strokeStyle = '#c9496e';
+      ctx.lineWidth = 1.7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(4, 3.2, 4.6, 0.25 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+
+      return {
+        handX: x + handLocalX * scale * facing,
+        handY: y - bounce + handLocalY * scale,
+      };
+    }
+
+    drawSevenBalloon(ctx, bx, by, ax, ay, sec, scale = 1, showBow = false) {
+      ctx.save();
+      const botX = bx - 2 * scale;
+      const botY = by + 17 * scale;
+      const midX = (ax + botX) * 0.5 + Math.sin(sec * 3.2) * 4;
+      const midY = (ay + botY) * 0.5 + 3;
+      ctx.strokeStyle = 'rgba(255, 232, 168, 0.92)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo(midX, midY, botX, botY);
+      ctx.stroke();
+
+      if (showBow) {
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.fillStyle = '#ff5c6c';
+        ctx.strokeStyle = '#8c1d2b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(-4.5, -1, 4.5, 2.5, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(4.5, -1, 4.5, 2.5, 0.3, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(0, -1, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.translate(bx, by);
+      ctx.scale(scale, scale);
+      ctx.rotate(Math.sin(sec * 2.6) * 0.05);
+
+      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
+      aura.addColorStop(0, 'rgba(255, 224, 118, 0.45)');
+      aura.addColorStop(1, 'rgba(255, 224, 118, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#d98a1c';
+      ctx.beginPath();
+      ctx.moveTo(-5, 16); ctx.lineTo(1, 16); ctx.lineTo(-2, 20);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.font = '900 42px "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 6.5;
+      ctx.strokeStyle = '#c47412';
+      ctx.strokeText('7', 0, 1);
+
+      const foilGrad = ctx.createLinearGradient(-12, -18, 12, 18);
+      foilGrad.addColorStop(0, '#fff7c2');
+      foilGrad.addColorStop(0.35, '#ffd84d');
+      foilGrad.addColorStop(0.75, '#f59f24');
+      foilGrad.addColorStop(1, '#ffe484');
+      ctx.fillStyle = foilGrad;
+      ctx.fillText('7', 0, 1);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-9, -12.5); ctx.lineTo(5, -12.5);
+      ctx.moveTo(6, -6); ctx.lineTo(1, 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawFirework(ctx, fw, t) {
+      if (t < fw.start || t > fw.start + fw.dur) return;
+      const p = (t - fw.start) / fw.dur;
+      const ease = 1 - Math.pow(1 - p, 2.6);
+      const fade = p > 0.65 ? 1 - (p - 0.65) / 0.35 : 1;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(fw.cx, fw.cy);
+      if (p < 0.22) {
+        const flashA = 1 - p / 0.22;
+        ctx.fillStyle = `rgba(255, 250, 224, ${(flashA * 0.75).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8 + p * 34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < fw.rays; i++) {
+        const ang = (i / fw.rays) * Math.PI * 2;
+        const depth = (i % 3 === 0) ? 0.65 : 1.0;
+        const rOuter = ease * fw.maxR * depth;
+        const rInner = Math.max(0, rOuter - 10 * (1 - p * 0.55));
+        const drop = p * p * 11;
+        ctx.strokeStyle = i % 2 === 0 ? fw.color : fw.color2;
+        ctx.globalAlpha = fade * 0.92;
+        ctx.lineWidth = 1.9 * (1 - p * 0.45);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * rInner, Math.sin(ang) * rInner + drop * 0.6);
+        ctx.lineTo(Math.cos(ang) * rOuter, Math.sin(ang) * rOuter + drop);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fffdf2';
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * rOuter, Math.sin(ang) * rOuter + drop, 1.4 * fade, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    draw(now) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const sec = now / 1000;
+      const cx = 93;
+      const cy = 93;
+
+      ctx.clearRect(0, 0, 186, 186);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 90, 0, Math.PI * 2);
+      ctx.clip();
+
+      let t = 0;
+      if (this.isPlaying) {
+        t = (now - this.animStart) / this.animDuration;
+        if (t >= 1) {
+          this.isPlaying = false;
+          t = 0;
+        }
+      }
+
+      const playing = this.isPlaying;
+      const isCelebration = playing && t >= 0.62;
+      const balloonTied = playing && t >= 0.46;
+
+      const sky = ctx.createLinearGradient(0, 0, 0, 186);
+      if (isCelebration) {
+        sky.addColorStop(0, '#1d1c44');
+        sky.addColorStop(0.55, '#3b2b63');
+        sky.addColorStop(1, '#754168');
+      } else {
+        sky.addColorStop(0, '#181e3f');
+        sky.addColorStop(0.58, '#2d2d5b');
+        sky.addColorStop(1, '#58446c');
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 186, 186);
+
+      for (const s of this.stars) {
+        const a = 0.32 + 0.60 * Math.sin(sec * 2.5 + s.ph);
+        ctx.fillStyle = `rgba(255, 245, 214, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (isCelebration) {
+        for (const fw of this.fireworks) {
+          this.drawFirework(ctx, fw, t);
+        }
+      }
+
+      const groundGrad = ctx.createLinearGradient(0, 134, 0, 186);
+      groundGrad.addColorStop(0, '#fdf6ec');
+      groundGrad.addColorStop(1, '#e6d8cc');
+      ctx.fillStyle = groundGrad;
+      ctx.beginPath();
+      ctx.ellipse(93, 174, 114, 38, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+
+      const pegX = 136;
+      const pegY = 138;
+      ctx.fillStyle = '#a06a3c';
+      ctx.strokeStyle = '#5c381a';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(pegX - 2.5, pegY - 10, 5, 14, 2);
+      ctx.fill(); ctx.stroke();
+
+      const yearY = 74;
+      ctx.save();
+      ctx.font = '800 38px "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = isCelebration ? 'rgba(255, 214, 102, 0.72)' : 'rgba(255, 232, 180, 0.32)';
+      ctx.shadowBlur = isCelebration ? 14 : 6;
+      ctx.fillStyle = '#fff5df';
+      ctx.fillText('2', 48, yearY);
+      ctx.fillText('0', 77, yearY);
+      ctx.fillText('2', 106, yearY);
+
+      const sixFade = playing ? clamp01((t - 0.38) / 0.14) : 0;
+      if (sixFade < 0.99) {
+        ctx.save();
+        ctx.globalAlpha = 1 - sixFade;
+        ctx.fillStyle = '#f2dec0';
+        ctx.fillText('6', 136, yearY);
+        ctx.restore();
+      }
+      ctx.restore();
+
+      let pigX = 46;
+      const pigY = 122;
+      let walkPhase = 0;
+      let tiePose = false;
+      let cheer = false;
+      let happyEyes = false;
+
+      if (playing) {
+        if (t < 0.36) {
+          const p = t / 0.36;
+          pigX = 36 + easeInOutQuad(p) * 76;
+          walkPhase = p * 22;
+        } else if (t < 0.60) {
+          const p = (t - 0.36) / 0.24;
+          pigX = 112;
+          walkPhase = p * 8;
+          tiePose = true;
+          happyEyes = p > 0.55;
+        } else {
+          const p = (t - 0.60) / 0.40;
+          const hop = Math.min(1, p / 0.24);
+          pigX = 112 - easeOutCubic(hop) * 34;
+          walkPhase = p * 20;
+          cheer = true;
+          happyEyes = true;
+        }
+      }
+
+      ctx.fillStyle = 'rgba(72, 46, 66, 0.20)';
+      ctx.beginPath();
+      ctx.ellipse(pigX, 148, 15, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const { handX, handY } = this.drawStandingPiggy(ctx, {
+        x: pigX, y: pigY, scale: 0.86, facing: 1, walkPhase, tiePose, cheer, happyEyes,
+      });
+
+      let bX, bY, aX, aY, bScale = 0.82;
+      if (!playing) {
+        bX = pigX + 18 + Math.sin(sec * 2.1) * 3;
+        bY = 66 + Math.cos(sec * 2.5) * 3.5;
+        aX = handX; aY = handY;
+      } else if (t < 0.36) {
+        bX = pigX - 8 + Math.sin(sec * 3.2) * 3;
+        bY = 64 + Math.cos(sec * 3.0) * 3;
+        aX = handX; aY = handY;
+      } else if (t < 0.50) {
+        const p = easeOutCubic((t - 0.36) / 0.14);
+        bX = 104 + p * (136 - 104);
+        bY = 64 + p * (yearY - 64);
+        aX = handX + p * (pegX - handX);
+        aY = handY + p * (pegY - 8 - handY);
+        bScale = 0.82 + p * 0.16;
+      } else {
+        bX = 136 + Math.sin(sec * 2.8) * 1.6;
+        bY = yearY + Math.cos(sec * 3.1) * 2.2;
+        aX = pegX; aY = pegY - 8;
+        bScale = 0.98;
+      }
+
+      this.drawSevenBalloon(ctx, bX, bY, aX, aY, sec, bScale, balloonTied);
+
+      ctx.strokeStyle = 'rgba(255, 232, 178, 0.72)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 89, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  window.createNewYear2027Renderer = (canvas) => new NewYear2027Renderer(canvas);
 })();

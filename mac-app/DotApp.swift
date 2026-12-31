@@ -269,6 +269,61 @@ final class EmbeddedHTTPServer {
         sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: data)
     }
 
+    private func handleSpecialEventsAPI(_ fd: Int32, method: String, query: String, body: Data) {
+        var room = "default"
+        for pair in query.split(separator: "&") {
+            let kv = pair.split(separator: "=", maxSplits: 1)
+            if kv.count == 2 && kv[0] == "room" {
+                let decoded = String(kv[1]).removingPercentEncoding ?? String(kv[1])
+                if !decoded.isEmpty { room = decoded }
+            }
+        }
+        let safeRoom = String(room.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-" })
+        let finalRoom = safeRoom.isEmpty ? "default" : safeRoom
+        let dir = overrideWebURL.deletingLastPathComponent()
+        let fileURL = dir.appendingPathComponent("special_events_\(finalRoom).json")
+
+        arenaLock.lock()
+        defer { arenaLock.unlock() }
+
+        if method == "POST" {
+            let incomingObj = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            let incomingArr = incomingObj?["events"] as? [[String: Any]] ?? []
+            let replaceAll = (incomingObj?["replace"] as? Bool) ?? false
+
+            var mergedById: [String: [String: Any]] = [:]
+            if !replaceAll,
+               let existingData = try? Data(contentsOf: fileURL),
+               let existingObj = try? JSONSerialization.jsonObject(with: existingData) as? [String: Any],
+               let existingArr = existingObj["events"] as? [[String: Any]] {
+                for item in existingArr {
+                    if let id = item["id"] as? String { mergedById[id] = item }
+                }
+            }
+            for item in incomingArr {
+                if let id = item["id"] as? String { mergedById[id] = item }
+            }
+            var sorted = Array(mergedById.values).sorted {
+                let a = ($0["triggerTs"] as? NSNumber)?.doubleValue ?? 0
+                let b = ($1["triggerTs"] as? NSNumber)?.doubleValue ?? 0
+                return a < b
+            }
+            if sorted.count > 40 { sorted = Array(sorted.suffix(40)) }
+            let outObj: [String: Any] = ["events": sorted]
+            if let outData = try? JSONSerialization.data(withJSONObject: outObj) {
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try? outData.write(to: fileURL, options: .atomic)
+                sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: outData)
+                return
+            }
+            sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: Data("{\"events\":[]}".utf8))
+            return
+        }
+
+        let data = (try? Data(contentsOf: fileURL)) ?? Data("{\"events\":[]}".utf8)
+        sendHTTPResponse(fd, status: "200 OK", mimeType: "application/json; charset=utf-8", body: data)
+    }
+
     private func handleClient(_ fd: Int32) {
         defer { Darwin.close(fd) }
         var rawData = Data()
@@ -314,6 +369,12 @@ final class EmbeddedHTTPServer {
         if rawPath == "/api/arena" {
             let bodyData = rawData.subdata(in: r.upperBound..<rawData.count)
             handleArenaAPI(fd, method: method, query: query, body: bodyData)
+            return
+        }
+
+        if rawPath == "/api/special-events" {
+            let bodyData = rawData.subdata(in: r.upperBound..<rawData.count)
+            handleSpecialEventsAPI(fd, method: method, query: query, body: bodyData)
             return
         }
 
@@ -584,6 +645,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         ("sunset", "400天夕阳"),
         ("kunkun", "kunkun 🏀"),
         ("christmas", "圣诞快乐 🎄"),
+        ("newyear2027", "跨年 2027 🎆"),
     ]
     private var myMoodEnabled = false
     private var myMoodValue = "😊"
@@ -605,6 +667,12 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     ]
     private var pendingUpdate: UpdateManifest?
     private var isUpdating = false
+    private var specialStudioWindow: NSWindow?
+    private var specialOverlayPanel: NSPanel?
+    private var specialOverlayClosePanel: NSPanel?
+    private var specialOverlayWebView: WKWebView?
+    private var specialEventTimer: Timer?
+    private let firedSpecialEventsKey = "dot_fired_special_event_ids"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -623,6 +691,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         setupFloatingPanel()
         registerGlobalHotKey()
         observeReopenNotification()
+        startSpecialEventScheduler()
         scheduleUpdateChecks()
 
         if let cliURL = parseCLIURL() {
@@ -837,6 +906,16 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         arenaItem.target = self
         menu.addItem(arenaItem)
 
+        let specialItem = NSMenuItem(title: "特殊事件…", action: #selector(openSpecialEventStudio), keyEquivalent: "")
+        specialItem.target = self
+        menu.addItem(specialItem)
+
+        if specialOverlayPanel != nil {
+            let stopOverlayItem = NSMenuItem(title: "结束当前全屏特效", action: #selector(closeSpecialEventOverlay), keyEquivalent: "")
+            stopOverlayItem.target = self
+            menu.addItem(stopOverlayItem)
+        }
+
         if currentTheme == "rally" {
             let resetRallyItem = NSMenuItem(title: "重开网球对打", action: #selector(resetRallyMenuItem), keyEquivalent: "")
             resetRallyItem.target = self
@@ -1005,6 +1084,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         )
         userContent.addUserScript(injectFlag)
         userContent.add(self, name: "dotState")
+        userContent.add(self, name: "dotNative")
         config.userContentController = userContent
 
         webView = DraggableWebView(frame: container.bounds, configuration: config)
@@ -1060,6 +1140,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
     // MARK: - JS -> Swift Bridge
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "dotNative", let body = message.body as? [String: Any], let action = body["action"] as? String {
+            handleNativeBridgeMessage(action: action, body: body)
+            return
+        }
         guard message.name == "dotState",
               let body = message.body as? [String: Any] else {
             return
@@ -1486,6 +1570,202 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     @objc private func openArenaLeaderboard() {
         openLocalOrRemotePage("leaderboard.html")
+    }
+
+    private func currentRoomName() -> String {
+        let raw = currentURLString
+        if let range = raw.range(of: "room=") {
+            let tail = raw[range.upperBound...]
+            let token = tail.split(whereSeparator: { $0 == "&" || $0 == "#" }).first.map(String.init) ?? ""
+            let safe = String(token.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-" })
+            if !safe.isEmpty { return safe }
+        }
+        return "default"
+    }
+
+    @objc private func openSpecialEventStudio() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let existing = specialStudioWindow {
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        var fragment = ""
+        if let hashIdx = currentURLString.firstIndex(of: "#") {
+            fragment = String(currentURLString[currentURLString.index(after: hashIdx)...])
+        } else if currentURLString.contains("room=") {
+            fragment = currentURLString
+        }
+        let port = localServer?.port ?? 18910
+        let baseURL = "http://127.0.0.1:\(port)/special-event.html"
+        let targetStr = fragment.isEmpty ? baseURL : "\(baseURL)#\(fragment)"
+        guard let url = URL(string: targetStr) else { return }
+
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1020, height: 680),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "Dot · 特殊事件工坊"
+        win.center()
+        win.isReleasedWhenClosed = false
+
+        let cfg = WKWebViewConfiguration()
+        let uc = WKUserContentController()
+        uc.add(self, name: "dotNative")
+        cfg.userContentController = uc
+        let wv = WKWebView(frame: win.contentView?.bounds ?? .zero, configuration: cfg)
+        wv.autoresizingMask = [.width, .height]
+        wv.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15))
+        win.contentView?.addSubview(wv)
+
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: win, queue: .main) { [weak self] _ in
+            self?.specialStudioWindow = nil
+        }
+
+        specialStudioWindow = win
+        win.makeKeyAndOrderFront(nil)
+    }
+
+    private func handleNativeBridgeMessage(action: String, body: [String: Any]) {
+        switch action {
+        case "previewSpecialEvent":
+            if let ev = body["event"] as? [String: Any] {
+                showSpecialEventOverlay(eventDict: ev)
+            }
+        case "specialEventsUpdated":
+            if let events = body["events"] as? [[String: Any]],
+               let data = try? JSONSerialization.data(withJSONObject: events),
+               let jsonStr = String(data: data, encoding: .utf8) {
+                webView.evaluateJavaScript("window.dotPublishSpecialEvents?.(\(jsonStr));", completionHandler: nil)
+            }
+            checkScheduledSpecialEvents()
+        case "reloadSpecialEvents":
+            checkScheduledSpecialEvents()
+        case "closeSpecialOverlay":
+            closeSpecialEventOverlay()
+        default:
+            break
+        }
+    }
+
+    private func startSpecialEventScheduler() {
+        specialEventTimer?.invalidate()
+        specialEventTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.checkScheduledSpecialEvents()
+        }
+    }
+
+    private func checkScheduledSpecialEvents() {
+        let room = currentRoomName()
+        let dir = overrideWebDir.deletingLastPathComponent()
+        let fileURL = dir.appendingPathComponent("special_events_\(room).json")
+        guard let data = try? Data(contentsOf: fileURL),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let events = obj["events"] as? [[String: Any]] else {
+            return
+        }
+
+        var fired = Set(UserDefaults.standard.stringArray(forKey: firedSpecialEventsKey) ?? [])
+        let nowMs = Date().timeIntervalSince1970 * 1000.0
+        for ev in events {
+            guard let id = ev["id"] as? String,
+                  let triggerTs = (ev["triggerTs"] as? NSNumber)?.doubleValue else {
+                continue
+            }
+            if fired.contains(id) { continue }
+            // Trigger on time (UTC+8 epoch ms matches exact UTC epoch ms), or catch up within 24h if Mac was asleep
+            if nowMs >= triggerTs && (nowMs - triggerTs) <= 24.0 * 3600.0 * 1000.0 {
+                fired.insert(id)
+                UserDefaults.standard.set(Array(fired).suffix(100), forKey: firedSpecialEventsKey)
+                showSpecialEventOverlay(eventDict: ev)
+                break
+            }
+        }
+    }
+
+    private func showSpecialEventOverlay(eventDict: [String: Any]) {
+        closeSpecialEventOverlay()
+        guard let screenFrame = NSScreen.main?.frame else { return }
+        let port = localServer?.port ?? 18910
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: eventDict) else { return }
+        let b64 = jsonData.base64EncodedString()
+        let encodedB64 = b64.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? b64
+        guard let url = URL(string: "http://127.0.0.1:\(port)/special-overlay.html#data=\(encodedB64)") else { return }
+
+        // 1. Borderless transparent fullscreen mouse-through overlay panel
+        let overlay = NSPanel(
+            contentRect: screenFrame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        overlay.isOpaque = false
+        overlay.backgroundColor = .clear
+        overlay.hasShadow = false
+        overlay.ignoresMouseEvents = true
+        overlay.level = .statusBar
+        overlay.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        overlay.isReleasedWhenClosed = false
+
+        let cfg = WKWebViewConfiguration()
+        let uc = WKUserContentController()
+        uc.add(self, name: "dotNative")
+        cfg.userContentController = uc
+        let wv = WKWebView(frame: NSRect(origin: .zero, size: screenFrame.size), configuration: cfg)
+        wv.autoresizingMask = [.width, .height]
+        wv.setValue(false, forKey: "drawsBackground")
+        wv.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15))
+        overlay.contentView = wv
+        overlay.orderFrontRegardless()
+
+        specialOverlayPanel = overlay
+        specialOverlayWebView = wv
+
+        // 2. Tiny clickable top-right pill to dismiss anytime while keeping the rest of screen mouse-through!
+        let closeRect = NSRect(x: screenFrame.maxX - 114, y: screenFrame.maxY - 62, width: 92, height: 32)
+        let closePanel = NSPanel(
+            contentRect: closeRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        closePanel.isOpaque = false
+        closePanel.backgroundColor = .clear
+        closePanel.hasShadow = true
+        closePanel.ignoresMouseEvents = false
+        closePanel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        closePanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        closePanel.isReleasedWhenClosed = false
+
+        let pillView = NSView(frame: NSRect(origin: .zero, size: closeRect.size))
+        pillView.wantsLayer = true
+        pillView.layer?.backgroundColor = NSColor(calibratedRed: 0.12, green: 0.10, blue: 0.16, alpha: 0.62).cgColor
+        pillView.layer?.cornerRadius = 16
+        pillView.layer?.borderWidth = 1
+        pillView.layer?.borderColor = NSColor(white: 1.0, alpha: 0.32).cgColor
+
+        let btn = NSButton(frame: pillView.bounds)
+        btn.title = "✕ 结束"
+        btn.isBordered = false
+        btn.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        btn.contentTintColor = NSColor(calibratedWhite: 0.98, alpha: 0.96)
+        btn.target = self
+        btn.action = #selector(closeSpecialEventOverlay)
+        pillView.addSubview(btn)
+
+        closePanel.contentView = pillView
+        closePanel.orderFrontRegardless()
+        specialOverlayClosePanel = closePanel
+    }
+
+    @objc private func closeSpecialEventOverlay() {
+        specialOverlayClosePanel?.orderOut(nil)
+        specialOverlayClosePanel = nil
+        specialOverlayPanel?.orderOut(nil)
+        specialOverlayPanel = nil
+        specialOverlayWebView = nil
     }
 
     private func openLocalOrRemotePage(_ pageName: String) {

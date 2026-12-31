@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.20.0';
+  const APP_VERSION = '1.21.0';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -90,6 +90,7 @@
     sunsetCanvas: document.getElementById('sunset-canvas'),
     kunkunCanvas: document.getElementById('kunkun-canvas'),
     christmasCanvas: document.getElementById('christmas-canvas'),
+    newyear2027Canvas: document.getElementById('newyear2027-canvas'),
     moodBadge: document.getElementById('mood-badge'),
     btnLabel: document.getElementById('btn-label'),
     whisperText: document.getElementById('whisper-text'),
@@ -365,6 +366,11 @@
       ? window.createChristmasRenderer(els.christmasCanvas)
       : null;
 
+  const newyear2027Renderer =
+    els.newyear2027Canvas && typeof window.createNewYear2027Renderer === 'function'
+      ? window.createNewYear2027Renderer(els.newyear2027Canvas)
+      : null;
+
   const auraRenderer =
     els.auraCanvas && typeof window.createAuraParticleRenderer === 'function'
       ? window.createAuraParticleRenderer(els.auraCanvas)
@@ -604,6 +610,9 @@
       case 'christmas':
         christmasRenderer?.triggerFestive();
         break;
+      case 'newyear2027':
+        newyear2027Renderer?.triggerCelebrate();
+        break;
       default:
         break;
     }
@@ -636,6 +645,8 @@
         return Boolean(kunkunRenderer && kunkunRenderer.isPlaying);
       case 'christmas':
         return Boolean(christmasRenderer && christmasRenderer.isPlaying);
+      case 'newyear2027':
+        return Boolean(newyear2027Renderer && newyear2027Renderer.isPlaying);
       default:
         return false;
     }
@@ -1195,6 +1206,12 @@
       });
     }
 
+    if (newyear2027Renderer) {
+      newyear2027Renderer.setState({
+        active: activeTheme === 'newyear2027',
+      });
+    }
+
     if (auraRenderer) {
       auraRenderer.setUnread(showUnread);
     }
@@ -1228,6 +1245,8 @@
       partnerFishing: `${TOPIC_PREFIX}/${room}/fishing/${activeRoute.partner}`,
       myArena: `${TOPIC_PREFIX}/${room}/arena/${activeRoute.role}`,
       partnerArena: `${TOPIC_PREFIX}/${room}/arena/${activeRoute.partner}`,
+      mySpecialEvents: `${TOPIC_PREFIX}/${room}/special-events/${activeRoute.role}`,
+      partnerSpecialEvents: `${TOPIC_PREFIX}/${room}/special-events/${activeRoute.partner}`,
       myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
       partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
     };
@@ -2560,6 +2579,53 @@
     }
   }
 
+  // ---------------- Special Events Sync (UTC+8 Fullscreen Fireworks & Lanterns) ----------------
+  window.dotPublishSpecialEvents = (eventsList) => {
+    if (!activeRoute || !Array.isArray(eventsList)) return;
+    const shared = eventsList.filter((e) => e && e.id && e.triggerTs && e.syncPartner !== false);
+    const payload = JSON.stringify({ from: activeRoute.role, events: shared.slice(-20), ts: Date.now() });
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).mySpecialEvents, payload, { qos: 1, retain: true });
+    }
+  };
+
+  function syncLocalSpecialEventsToMqtt() {
+    if (!activeRoute) return;
+    if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') return;
+    fetch(`./api/special-events?room=${encodeURIComponent(activeRoute.room)}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.events) && data.events.length > 0) {
+          const mine = data.events.filter((e) => e && e.syncPartner !== false && (!e.createdBy || e.createdBy === activeRoute.role));
+          if (mine.length > 0) {
+            window.dotPublishSpecialEvents(mine);
+          }
+        }
+      })
+      .catch(() => {});
+  }
+
+  function handleIncomingSpecialEvents(data) {
+    if (!activeRoute || !data || !Array.isArray(data.events)) return;
+    const incoming = data.events.filter((e) => e && e.id && e.triggerTs && e.syncPartner !== false);
+    if (!incoming.length) return;
+    if (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
+      fetch(`./api/special-events?room=${encodeURIComponent(activeRoute.room)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events: incoming, replace: false }),
+      })
+        .then(() => {
+          try {
+            window.webkit?.messageHandlers?.dotNative?.postMessage({ action: 'reloadSpecialEvents' });
+          } catch {
+            // ignore
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
   // ---------------- Ice-Hole Fishing (冰窟垂钓: 50海洋生物<=15下 + 10深渊克苏鲁25下, 不断线!) ----------------
   const FISH_MAX_CLICKS = 15;
   const FISH_CTHULHU_MAX_CLICKS = 28;
@@ -2871,6 +2937,9 @@
     if (christmasRenderer) {
       christmasRenderer.triggerFestive();
     }
+    if (newyear2027Renderer) {
+      newyear2027Renderer.triggerCelebrate();
+    }
     if (auraRenderer && wasReplying) {
       auraRenderer.triggerBurst();
     }
@@ -3019,6 +3088,7 @@
         if (arenaEvents.length > 0) {
           publishMyArenaLog();
         }
+        syncLocalSpecialEventsToMqtt();
       });
     });
 
@@ -3059,6 +3129,8 @@
         handleFishingMessage(data);
       } else if (topic === topics.partnerArena || topic === topics.myArena) {
         handleIncomingArenaLog(data);
+      } else if (topic === topics.partnerSpecialEvents) {
+        handleIncomingSpecialEvents(data);
       } else if (topic === topics.myMood) {
         handleIncomingMood(activeRoute.role, data);
       } else if (topic === topics.partnerPresence) {

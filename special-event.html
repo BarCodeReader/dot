@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>✦ Dot 特殊事件 · 定制与预览</title>
+  <style>
+    :root {
+      --card: rgba(255, 253, 249, 0.95);
+      --ink: #2b2623;
+      --ink-soft: #756d65;
+      --border: rgba(43, 38, 35, 0.10);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 16% 18%, #faeee0 0%, rgba(250, 238, 224, 0) 45%),
+        radial-gradient(circle at 86% 24%, #e5edf8 0%, rgba(229, 237, 248, 0) 48%),
+        linear-gradient(155deg, #efe8dc 0%, #e6e0d5 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 18px 24px;
+      gap: 14px;
+    }
+
+    .topbar {
+      width: 100%;
+      max-width: 1080px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-orb {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff 0%, #f5ece0 100%);
+      box-shadow: 0 0 12px rgba(244, 178, 108, 0.55), inset 0 0 0 1px rgba(43, 38, 35, 0.08);
+      position: relative;
+    }
+    .brand-orb::after {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border-radius: 50%;
+      background: #61b87a;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .brand p { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-soft); }
+    .tz-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: #a65c20;
+      background: rgba(255, 232, 186, 0.65);
+      border: 1px solid rgba(224, 150, 62, 0.25);
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .studio-grid {
+      width: 100%;
+      max-width: 1080px;
+      display: grid;
+      grid-template-columns: 386px 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+    @media (max-width: 860px) {
+      .studio-grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 12px 32px rgba(38, 30, 22, 0.08);
+      padding: 16px 18px;
+    }
+
+    .editor-panel { display: flex; flex-direction: column; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-soft);
+    }
+    .field-val { color: #a6581c; font-variant-numeric: tabular-nums; }
+
+    .effect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .effect-toggle {
+      height: 42px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.14s ease;
+    }
+    .effect-toggle.is-on {
+      background: linear-gradient(135deg, #fff5e6, #ffe9d6);
+      border-color: rgba(226, 118, 52, 0.65);
+      color: #9e4214;
+    }
+    .check-dot {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(43, 38, 35, 0.22);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: transparent;
+    }
+    .effect-toggle.is-on .check-dot {
+      background: #e06440;
+      border-color: #e06440;
+      color: #fff;
+    }
+
+    .text-input, .msg-area, .select-input {
+      width: 100%;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-family: inherit;
+      font-size: 12.5px;
+      color: var(--ink);
+      outline: none;
+    }
+    .text-input, .select-input { height: 34px; padding: 0 10px; }
+    .msg-area { min-height: 82px; padding: 8px 10px; resize: vertical; line-height: 1.5; }
+    .text-input:focus, .msg-area:focus, .select-input:focus { border-color: rgba(224, 124, 56, 0.65); }
+
+    .quick-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    .mini-pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #faf6ef;
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+    .mini-pill:hover { background: #fff1dc; color: #9c4f18; }
+
+    input[type="range"] { width: 100%; accent-color: #e06a42; cursor: pointer; }
+
+    .color-row { display: flex; gap: 6px; }
+    .color-pill {
+      flex: 1;
+      height: 28px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-soft);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .color-pill.is-active {
+      border-color: rgba(224, 118, 52, 0.6);
+      background: #fff5e8;
+      color: #9e4214;
+    }
+    .swatch { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.15); }
+
+    .row-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 7px; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 11px;
+      border-radius: 11px;
+      background: rgba(246, 239, 228, 0.65);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .toggle-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .toggle-row small { font-weight: 400; font-size: 11px; color: var(--ink-soft); }
+
+    .cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-primary, .btn-secondary {
+      height: 38px;
+      border-radius: 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn-primary {
+      border: none;
+      background: linear-gradient(135deg, #ec6e4e, #d9484e);
+      color: #fff;
+      box-shadow: 0 6px 14px rgba(217, 72, 78, 0.24);
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-secondary {
+      border: 1px solid rgba(224, 118, 52, 0.4);
+      background: #fff8ee;
+      color: #a64d16;
+    }
+    .btn-secondary:hover { background: #ffeed9; }
+
+    /* Right column: Preview + Scheduled Events List */
+    .right-col { display: flex; flex-direction: column; gap: 14px; }
+    .preview-panel { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .preview-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-soft);
+    }
+    .preview-top strong { color: var(--ink); }
+
+    .mock-desktop {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(43, 38, 35, 0.10);
+      background:
+        radial-gradient(circle at 22% 20%, #f9ebd8 0%, rgba(249, 235, 216, 0) 48%),
+        radial-gradient(circle at 80% 78%, #dce7f6 0%, rgba(220, 231, 246, 0) 52%),
+        linear-gradient(145deg, #eae2d5 0%, #ded7cb 100%);
+      min-height: 360px;
+      flex: 1;
+    }
+    .mock-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 20px;
+      padding: 0 10px;
+      background: rgba(255, 253, 249, 0.62);
+      border-bottom: 1px solid rgba(34, 30, 26, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 600;
+      color: #4f4842;
+      z-index: 3;
+    }
+    .mock-lark {
+      position: absolute;
+      top: 34px; left: 22px;
+      width: 64%; height: 64%;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(34, 30, 26, 0.08);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .mock-dots { display: flex; gap: 4px; margin-bottom: 8px; }
+    .mock-dots i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+    .mock-bubble { height: 18px; border-radius: 7px; background: rgba(43, 38, 35, 0.06); margin-bottom: 7px; }
+    .mock-bubble.mine { background: rgba(224, 152, 86, 0.16); margin-left: auto; }
+
+    #stage-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 8;
+      pointer-events: none;
+    }
+
+    /* Scheduled Events List */
+    .events-panel h2 {
+      margin: 0 0 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .events-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 168px;
+      overflow-y: auto;
+    }
+    .empty-events {
+      font-size: 12px;
+      color: var(--ink-soft);
+      text-align: center;
+      padding: 14px 8px;
+    }
+    .event-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: 11px;
+      background: #fff;
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .event-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .event-time { font-weight: 700; color: #a65018; font-variant-numeric: tabular-nums; }
+    .event-text { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .event-actions { display: flex; gap: 5px; flex-shrink: 0; }
+    .ev-btn {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #faf6ef;
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .ev-btn:hover { background: #ffeed9; }
+    .ev-btn.del:hover { background: #ffe4e6; color: #c42b3a; border-color: rgba(196, 43, 58, 0.3); }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: rgba(36, 30, 26, 0.9);
+      color: #fffdf8;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 900;
+    }
+    .toast.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Browser fallback fullscreen preview */
+    .true-full-wrap { position: fixed; inset: 0; z-index: 999; display: none; }
+    .true-full-wrap.is-open { display: block; }
+    #true-full-canvas { position: absolute; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+    .close-full-btn {
+      position: fixed; top: 18px; right: 22px; z-index: 1000;
+      height: 34px; padding: 0 14px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(24, 20, 30, 0.56);
+      backdrop-filter: blur(12px);
+      color: #fffdf8; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+  </style>
+  <script src="./special-effects.js" defer></script>
+  <script src="./special-event.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-orb"></div>
+      <div>
+        <h1>Dot 特殊事件工坊</h1>
+        <p>设定 UTC+8 未来时刻，到点在桌面全屏绽放真实 3D 焰火与孔明灯，并自动同步给 TA</p>
+      </div>
+    </div>
+    <span class="tz-pill" id="live-clock">UTC+8 北京时间</span>
+  </header>
+
+  <main class="studio-grid">
+    <!-- Left Editor -->
+    <section class="panel editor-panel">
+      <div class="field">
+        <div class="field-head">
+          <span>1. 全屏背景动画（支持单选或叠加）</span>
+          <span class="field-val" id="effect-summary">焰火 + 孔明灯</span>
+        </div>
+        <div class="effect-grid">
+          <button type="button" class="effect-toggle is-on" id="toggle-fireworks">
+            <span>🎆 节日焰火</span>
+            <span class="check-dot">✓</span>
+          </button>
+          <button type="button" class="effect-toggle is-on" id="toggle-lanterns">
+            <span>🏮 许愿孔明灯</span>
+            <span class="check-dot">✓</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <span>2. 祝福文字（； 换行，支持 Emoji，无框无底色）</span>
+          <span class="field-val" id="char-counter">0 / 200</span>
+        </div>
+        <textarea class="msg-area" id="msg-input" placeholder="输入最多 200 字，用分号 ； 换行…">2027 新年快乐 🎆；愿新的一年，岁岁常欢愉，年年皆胜意 🏮；我们一直在一起呀 ❤️✨</textarea>
+        <div class="quick-pills" id="sample-pills">
+          <button type="button" class="mini-pill" data-text="2027 新年快乐 🎆；愿新的一年，岁岁常欢愉，年年皆胜意 🏮；我们一直在一起呀 ❤️✨">跨年祝福</button>
+          <button type="button" class="mini-pill" data-text="亲爱的 💌；从 2026 走到 2027；谢谢你这一年里每一次温柔的回应 🌙；新的一年继续一起看夕阳、打网球、钓深海大鱼吧 🎣；爱你哟 ❤️">长情书</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <span>3. 字体大小</span>
+          <span class="field-val" id="font-val">34 px</span>
+        </div>
+        <input type="range" id="font-slider" min="14" max="60" value="34" />
+      </div>
+
+      <div class="field">
+        <div class="field-head"><span>4. 文字色调（纯净漂浮无底框）</span></div>
+        <div class="color-row" id="color-row">
+          <button type="button" class="color-pill is-active" data-color="warmWhite">
+            <span class="swatch" style="background:#fff9ee"></span> 暖白金光
+          </button>
+          <button type="button" class="color-pill" data-color="gold">
+            <span class="swatch" style="background:#ffd45c"></span> 鎏金流光
+          </button>
+          <button type="button" class="color-pill" data-color="crimson">
+            <span class="swatch" style="background:#c83c48"></span> 绯红
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <span>5. 背景夜空透明度</span>
+          <span class="field-val" id="opacity-val">60%</span>
+        </div>
+        <input type="range" id="opacity-slider" min="0" max="100" value="60" />
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <span>6. 触发时间（严格 UTC+8） & 播放时长</span>
+        </div>
+        <div class="row-2">
+          <input type="text" class="text-input" id="time-input" value="2027-01-01 00:00:00" placeholder="YYYY-MM-DD HH:MM:SS" />
+          <select class="select-input" id="duration-select">
+            <option value="20">播放 20 秒</option>
+            <option value="45" selected>播放 45 秒</option>
+            <option value="90">播放 90 秒</option>
+            <option value="0">循环至手动关闭</option>
+          </select>
+        </div>
+        <div class="quick-pills" id="time-pills">
+          <button type="button" class="mini-pill" data-preset="newyear">今晚跨年 00:00</button>
+          <button type="button" class="mini-pill" data-preset="plus10s">10 秒后测试触发</button>
+          <button type="button" class="mini-pill" data-preset="plus1m">1 分钟后</button>
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <label>
+          <input type="checkbox" id="sync-partner" checked />
+          <span>💌 同步给 TA（到点双端一起绽放）</span>
+        </label>
+        <small>UTC+8</small>
+      </div>
+
+      <div class="cta-row">
+        <button type="button" class="btn-secondary" id="preview-btn">🌌 桌面全屏预览</button>
+        <button type="button" class="btn-primary" id="save-btn">✨ 保存并预约事件</button>
+      </div>
+    </section>
+
+    <!-- Right Preview + Event List -->
+    <div class="right-col">
+      <section class="panel preview-panel">
+        <div class="preview-top">
+          <span><strong>实时效果预览</strong> · 3D 球形真实烟花 + 景深孔明灯无缝循环</span>
+          <span id="sync-hint">就绪</span>
+        </div>
+        <div class="mock-desktop" id="mock-desktop">
+          <div class="mock-bar">
+            <span> &nbsp; Finder &nbsp; 飞书</span>
+            <span>● Dot</span>
+          </div>
+          <div class="mock-lark">
+            <div class="mock-dots">
+              <i style="background:#ff5f57"></i>
+              <i style="background:#febc2e"></i>
+              <i style="background:#28c840"></i>
+            </div>
+            <div class="mock-bubble" style="width:65%"></div>
+            <div class="mock-bubble mine" style="width:50%"></div>
+            <div class="mock-bubble" style="width:76%"></div>
+            <div class="mock-bubble mine" style="width:42%"></div>
+          </div>
+          <canvas id="stage-canvas"></canvas>
+        </div>
+      </section>
+
+      <section class="panel events-panel">
+        <h2>
+          <span>已预约的特殊事件（UTC+8）</span>
+          <span class="field-val" id="events-count">0 条</span>
+        </h2>
+        <div class="events-list" id="events-list">
+          <div class="empty-events">还没有预约事件，填好左侧内容点「保存并预约事件」即可 ✨</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Browser Fallback Fullscreen Preview -->
+  <div class="true-full-wrap" id="true-full-wrap">
+    <canvas id="true-full-canvas"></canvas>
+    <button type="button" class="close-full-btn" id="close-full-btn">✕ 结束全屏预览（Esc）</button>
+  </div>
+</body>
+</html>
