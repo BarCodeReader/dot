@@ -1,6 +1,6 @@
 {
-  "version": "1.21.3",
-  "appVersion": "1.21.3",
+  "version": "1.21.4",
+  "appVersion": "1.21.4",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
@@ -23,5 +23,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "紧急修复定时特殊事件到点触发时 ArraySlice 写入 UserDefaults 抛异常导致全屏烟花未弹出的问题，升级重启后 1 秒内立即自动补放跨年全屏烟花与孔明灯"
+  "notes": "新增「🎆 立即双端播放特殊事件」手动兜底触发按钮（右键菜单一键触发 + 特殊事件列表行内一键触发），点击后立即在自己和对方屏幕同步绽放全屏烟花与祝福语"
 }

@@ -310,13 +310,25 @@
           <span class="event-text"></span>
         </div>
         <div class="event-actions">
-          <button type="button" class="ev-btn" data-act="preview">预览</button>
+          <button type="button" class="ev-btn" data-act="preview">本地预览</button>
+          <button type="button" class="ev-btn" data-act="fireNow" style="background:#fff0e6;color:#c8432b;border-color:rgba(200,67,43,0.35);">🎆 立即双端放</button>
           <button type="button" class="ev-btn del" data-act="delete">删除</button>
         </div>
       `;
       row.querySelector('.event-text').textContent = snippet;
       row.querySelector('[data-act="preview"]').addEventListener('click', () => {
         triggerFullscreenPreview(ev);
+      });
+      row.querySelector('[data-act="fireNow"]').addEventListener('click', () => {
+        if (isNativeHost) {
+          window.webkit.messageHandlers.dotNative.postMessage({
+            action: 'triggerSpecialEventNow',
+            event: ev,
+          });
+          showToast('已向自己和 TA 立即发射全屏烟花 🎆');
+        } else {
+          triggerFullscreenPreview(ev);
+        }
       });
       row.querySelector('[data-act="delete"]').addEventListener('click', async () => {
         scheduledEvents = scheduledEvents.filter((x) => x.id !== ev.id);

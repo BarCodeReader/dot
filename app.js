@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.21.3';
+  const APP_VERSION = '1.21.4';
   const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_BACKUP_CDN = 'https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js';
   const TOPIC_PREFIX = 'jkcp/v1';
@@ -1247,6 +1247,7 @@
       partnerArena: `${TOPIC_PREFIX}/${room}/arena/${activeRoute.partner}`,
       mySpecialEvents: `${TOPIC_PREFIX}/${room}/special-events/${activeRoute.role}`,
       partnerSpecialEvents: `${TOPIC_PREFIX}/${room}/special-events/${activeRoute.partner}`,
+      triggerSpecialEvent: `${TOPIC_PREFIX}/${room}/special-trigger`,
       myPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.role}`,
       partnerPresence: `${TOPIC_PREFIX}/${room}/presence/${activeRoute.partner}`,
     };
@@ -2608,6 +2609,39 @@
       .catch(() => {});
   }
 
+  const handledSpecialTriggerIds = new Set();
+
+  window.dotTriggerSpecialEventNow = (eventObj) => {
+    if (!activeRoute || !eventObj || typeof eventObj !== 'object') return;
+    const triggerId = generateMsgId();
+    handledSpecialTriggerIds.add(triggerId);
+    const payload = JSON.stringify({
+      triggerId,
+      from: activeRoute.role,
+      event: eventObj,
+      ts: Date.now(),
+    });
+    if (mqttClient && mqttClient.connected) {
+      mqttClient.publish(topicsFor(activeRoute.room).triggerSpecialEvent, payload, { qos: 1, retain: false });
+    }
+  };
+
+  function handleIncomingSpecialTrigger(data) {
+    if (!activeRoute || !data || !data.event || !data.triggerId) return;
+    if (data.from !== activeRoute.partner) return;
+    if (handledSpecialTriggerIds.has(data.triggerId)) return;
+    handledSpecialTriggerIds.add(data.triggerId);
+    if (Math.abs(Date.now() - Number(data.ts || 0)) > 120_000) return;
+    try {
+      window.webkit?.messageHandlers?.dotNative?.postMessage({
+        action: 'previewSpecialEvent',
+        event: data.event,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
   function handleIncomingSpecialEvents(data) {
     if (!activeRoute || !data || !Array.isArray(data.events)) return;
     const incoming = data.events
@@ -3135,6 +3169,8 @@
         handleIncomingArenaLog(data);
       } else if (topic === topics.partnerSpecialEvents) {
         handleIncomingSpecialEvents(data);
+      } else if (topic === topics.triggerSpecialEvent) {
+        handleIncomingSpecialTrigger(data);
       } else if (topic === topics.myMood) {
         handleIncomingMood(activeRoute.role, data);
       } else if (topic === topics.partnerPresence) {

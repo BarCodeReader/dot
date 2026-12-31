@@ -945,6 +945,12 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
         specialItem.target = self
         menu.addItem(specialItem)
 
+        if latestOwnSpecialEvent() != nil {
+            let fireNowItem = NSMenuItem(title: "🎆 立即双端播放特殊事件", action: #selector(fireLatestSpecialEventNow), keyEquivalent: "")
+            fireNowItem.target = self
+            menu.addItem(fireNowItem)
+        }
+
         if specialOverlayPanel != nil {
             let stopOverlayItem = NSMenuItem(title: "结束当前全屏特效", action: #selector(closeSpecialEventOverlay), keyEquivalent: "")
             stopOverlayItem.target = self
@@ -1669,6 +1675,10 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             if let ev = body["event"] as? [String: Any] {
                 showSpecialEventOverlay(eventDict: ev)
             }
+        case "triggerSpecialEventNow":
+            if let ev = body["event"] as? [String: Any] {
+                fireSpecialEventBothSides(eventDict: ev)
+            }
         case "updateSpecialPreview":
             if let wv = specialOverlayWebView,
                let ev = body["event"] as? [String: Any],
@@ -1689,6 +1699,42 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             closeSpecialEventOverlay()
         default:
             break
+        }
+    }
+
+    private func currentRoleName() -> String {
+        let raw = currentURLString.lowercased()
+        if raw.contains("role=b") { return "b" }
+        return "a"
+    }
+
+    private func latestOwnSpecialEvent() -> [String: Any]? {
+        let room = currentRoomName()
+        let myRole = currentRoleName()
+        let dir = overrideWebDir.deletingLastPathComponent()
+        let fileURL = dir.appendingPathComponent("special_events_\(room).json")
+        guard let data = try? Data(contentsOf: fileURL),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let events = obj["events"] as? [[String: Any]] else {
+            return nil
+        }
+        let own = events.filter {
+            let c = ($0["createdBy"] as? String)?.lowercased() ?? ""
+            return c.isEmpty || c == myRole
+        }
+        return own.last
+    }
+
+    @objc private func fireLatestSpecialEventNow() {
+        guard let ev = latestOwnSpecialEvent() else { return }
+        fireSpecialEventBothSides(eventDict: ev)
+    }
+
+    private func fireSpecialEventBothSides(eventDict: [String: Any]) {
+        showSpecialEventOverlay(eventDict: eventDict)
+        if let data = try? JSONSerialization.data(withJSONObject: eventDict),
+           let jsonStr = String(data: data, encoding: .utf8) {
+            webView.evaluateJavaScript("window.dotTriggerSpecialEventNow?.(\(jsonStr));", completionHandler: nil)
         }
     }
 
