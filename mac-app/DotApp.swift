@@ -1694,7 +1694,12 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     private func startSpecialEventScheduler() {
         specialEventTimer?.invalidate()
-        specialEventTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.checkScheduledSpecialEvents()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        specialEventTimer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
             self?.checkScheduledSpecialEvents()
         }
     }
@@ -1720,7 +1725,8 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
             // Trigger on time (UTC+8 epoch ms matches exact UTC epoch ms), or catch up within 24h if Mac was asleep
             if nowMs >= triggerTs && (nowMs - triggerTs) <= 24.0 * 3600.0 * 1000.0 {
                 fired.insert(id)
-                UserDefaults.standard.set(Array(fired).suffix(100), forKey: firedSpecialEventsKey)
+                let firedList: [String] = Array(Array(fired).suffix(100))
+                UserDefaults.standard.set(firedList, forKey: firedSpecialEventsKey)
                 showSpecialEventOverlay(eventDict: ev)
                 break
             }
@@ -1729,7 +1735,7 @@ final class DotAppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHand
 
     private func showSpecialEventOverlay(eventDict: [String: Any]) {
         closeSpecialEventOverlay()
-        guard let screenFrame = NSScreen.main?.frame else { return }
+        guard let screenFrame = (NSScreen.main ?? NSScreen.screens.first)?.frame else { return }
         let port = localServer?.port ?? 18910
         guard let jsonData = try? JSONSerialization.data(withJSONObject: eventDict),
               let jsonStr = String(data: jsonData, encoding: .utf8) else { return }

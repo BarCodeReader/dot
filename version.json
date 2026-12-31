@@ -1,6 +1,6 @@
 {
-  "version": "1.21.2",
-  "appVersion": "1.21.2",
+  "version": "1.21.3",
+  "appVersion": "1.21.3",
   "appZip": "Dot.zip",
   "files": [
     "index.html",
@@ -23,5 +23,5 @@
     "leaderboard.css",
     "leaderboard.js"
   ],
-  "notes": "特殊事件防剧透隐私保护：事件列表仅对创建者本人可见，对方打开特殊事件窗口不会看到你提前埋好的惊喜，到点依然双方准时绽放；删除/修改自己的事件也不会影响对方为你准备的惊喜"
+  "notes": "紧急修复定时特殊事件到点触发时 ArraySlice 写入 UserDefaults 抛异常导致全屏烟花未弹出的问题，升级重启后 1 秒内立即自动补放跨年全屏烟花与孔明灯"
 }
